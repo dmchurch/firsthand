@@ -117,3 +117,9 @@ Plain, boring JavaScript. Comments explain *why*, since the *what* is usually
 visible. Tests are `node --test`, no framework. Errors are loud: a mistake
 should fail at the point it happens rather than quietly becoming an empty
 string, which in this project is how a silent failure becomes a spoiler.
+- **Quixe fetches Dialog through `GlkOte.getlibrary('Dialog')`**, not through
+  the options it was handed. A display layer that returns the unwrapped
+  Dialog there will silently bypass any interception of saves or autosaves.
+- **Autosave fires only when the VM resumes from a real input event** — line,
+  char, mouse or hyperlink. The opening turn has none, legitimately: going
+  back to the start is a restart, not a restore.

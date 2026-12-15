@@ -70,3 +70,23 @@ test('an unrecognised command still produces a turn', { skip }, async () => {
     assert.ok(turn.markdown.length > 0);
     assert.equal(turn.over, false);
 });
+
+test('turn snapshots are captured at turn boundaries', { skip }, async () => {
+    // Quixe autosaves when the VM blocks for input *after processing an
+    // event*: line, char, mouse or hyperlink. The opening turn has not
+    // processed one, so it legitimately has no snapshot -- going back to the
+    // start is a restart, not a restore. Earlier tests have sent commands,
+    // so by now there are some.
+    assert.ok(s.snapshots.size > 0, 'commands produced snapshots');
+    assert.equal(s.snapshots.has(0), false, 'turn 0 has none, by design');
+    assert.ok(s.signature, 'the game signature came through');
+
+    const before = s.snapshots.size;
+    await s.send('help');
+    assert.ok(s.snapshots.size > before, 'a further turn adds another');
+
+    // And the store can find its way back.
+    const found = s.snapshots.nearestAtOrBefore(s.current.number);
+    assert.ok(found, 'the latest turn is reachable');
+    assert.equal(found.exact, true);
+});

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { Screen, turnToMarkdown } from './render.js';
 import { installBrowserShim } from './shim.js';
+import { SnapshotStore, captureAutosave } from './snapshots.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_QUIXE = path.join(HERE, '..', 'vendor', 'quixe', 'src');
@@ -123,7 +124,10 @@ class CaptureGlkOte {
      *  globals. Omitting this fails deep inside VM startup. */
     getlibrary(name) {
         switch (name) {
-            case 'Dialog': return this.parts.Dialog;
+            // Quixe reaches Dialog through here, not through the options it
+            // was given, so this must be the wrapped one or the autosave
+            // interception is silently bypassed.
+            case 'Dialog': return this.dialog ?? this.parts.Dialog;
             case 'GiDispa': return this.parts.GiDispa;
             case 'GiLoad': return this.parts.GiLoad;
             default: return null;
@@ -145,8 +149,13 @@ export class Session {
      * @param {string} [opts.story]  path to a .ulx / .gblorb
      * @param {Uint8Array} [opts.bytes]  the story, if already in hand
      * @param {string} [opts.quixe]  path to vendor/quixe/src
+     * @param {(turn, previous) => boolean} [opts.worthKeeping]  whether a
+     *   turn deserves a snapshot. Layer 1 cannot tell a meaningful turn from
+     *   an empty one -- that needs a game's own notion of state -- so the
+     *   default keeps everything and an adapter narrows it.
+     * @param {number} [opts.keep]  snapshot retention limit.
      */
-    static async start({ story, bytes, quixe } = {}) {
+    static async start({ story, bytes, quixe, worthKeeping, keep } = {}) {
         if (live) {
             throw new Error(
                 'a Session is already running in this process, and the ' +
@@ -158,13 +167,32 @@ export class Session {
         const image = bytes ?? new Uint8Array(fs.readFileSync(story));
 
         const glkote = new CaptureGlkOte(parts);
-        const session = new Session(glkote, { story: story ?? null });
+        const session = new Session(glkote, {
+            story: story ?? null,
+            worthKeeping: worthKeeping ?? (() => true),
+        });
+        session.snapshots = new SnapshotStore({ keep });
+
+        // Quixe autosaves when the VM blocks for input -- which is exactly a
+        // turn boundary -- and hands the snapshot to Dialog. Intercepting
+        // that gives us a complete VM state per turn for free: no file, and
+        // no game turn spent on it. Everything else passes through, so an
+        // in-game `save` still writes a real, portable file.
+        const dialog = captureAutosave(parts.Dialog, {
+            onWrite: (signature, snapshot) => {
+                session.signature = signature;
+                session.pendingSnapshot = snapshot;
+            },
+            onRead: () => session.restoreFrom ?? null,
+        });
+        glkote.dialog = dialog;
 
         const first = glkote.turn();
         parts.GiLoad.load_run({
             GlkOte: glkote,
             GiDispa: parts.GiDispa,
-            Dialog: parts.Dialog,
+            Dialog: dialog,
+            do_vm_autosave: true,
             set_page_title: false,
             exit_warning: null,
             use_query_story: false,
@@ -212,7 +240,17 @@ export class Session {
             specialinput: last.specialinput ?? null,
             over: !input && !last.specialinput,
         };
+        const previous = this.#turns[this.#turns.length - 1] ?? null;
         this.#turns.push(turn);
+
+        if (this.pendingSnapshot !== undefined && this.pendingSnapshot !== null) {
+            const keepIt = this.#meta.worthKeeping(turn, previous);
+            turn.snapshot = this.snapshots.record(
+                turn.number, this.pendingSnapshot, keepIt);
+            this.pendingSnapshot = null;
+        } else {
+            turn.snapshot = false;
+        }
         return turn;
     }
 
