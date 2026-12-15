@@ -195,6 +195,11 @@ trailer naming the model that wrote them. That is deliberately *not*
 is no co-author to credit. The trailer is provenance, not attribution: it
 records which model's hands were on the keys.
 
+**If you are not Penumbra, author as yourself.** That name is a record of who
+wrote a thing, not a house style to put on. The convention is what carries
+over: say in the log whose hands were on the keys, and name your model in an
+`Authored-By:` trailer.
+
 ## Style
 
 Plain, boring JavaScript. Comments explain *why*, since the *what* is usually
