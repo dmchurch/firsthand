@@ -12,6 +12,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "spike": "node spike/first-turn.js"
+    "spike": "node spike/first-turn.js",
+    "test": "node --test test/"
   }
 }
