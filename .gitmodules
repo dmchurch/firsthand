@@ -1,0 +1,3 @@
+[submodule "vendor/quixe"]
+	path = vendor/quixe
+	url = https://github.com/erkyrath/quixe.git

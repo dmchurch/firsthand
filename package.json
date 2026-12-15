@@ -1,0 +1,17 @@
+{
+  "name": "firsthand",
+  "version": "0.0.0",
+  "description": "Play interactive fiction over MCP, firsthand: an agent discovers only what the player would.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dmchurch/firsthand.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "spike": "node spike/first-turn.js"
+  }
+}
