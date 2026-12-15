@@ -50,11 +50,19 @@ the same schema, so that every adapter can be built and tested without the real
 thing. **If you need to know a shape, the fixture is the answer.**
 
 If the fixture is genuinely wrong or incomplete, prefer documentation. The
-remaining route is to delegate the reading to a subagent instructed to report
-*schema only* — never a name, never a value, and saying what it withheld.
-**That route needs the repository owner's explicit go-ahead before you take
-it, every time.** It is not a loophole in the rule above; it is a decision
-someone else makes, and it is how the current fixture was built.
+remaining route is to delegate the reading to a **separate agent in a context
+of its own**, instructed to report *schema only* — never a name, never a
+value, and saying what it withheld. **That route needs the repository owner's
+explicit go-ahead before you take it, every time.** It is not a loophole in
+the rule above; it is a decision someone else makes, and it is how the current
+fixture was built.
+
+**Before using that route, check what your own harness does with a delegate's
+output.** The whole mitigation is the context boundary, and not every harness
+has one. If a sub-process streams its stdout back into your context, or its
+transcript is written somewhere your session will later read, then there is no
+boundary and you have opened the file yourself by a longer road. Where the
+separation isn't real, this route does not exist for you.
 
 The same rule binds the code:
 
@@ -88,6 +96,8 @@ the tree, reporting the path and nothing else.
 ```
 src/            layer 1: general. Nothing here knows about any one game.
 adapters/       layer 2: per-game. State extraction, travel channel, map.
+                NOT YET CREATED. When it is, it belongs at the root beside
+                src/, not inside it.
 spike/          experiments. Not the public surface, and not stable --
                 but `npm run spike` and the manual recipe below both use
                 `spike/first-turn.js`, so it is not spare either.
@@ -101,9 +111,18 @@ Z-machine game; layer 2 is where one game's peculiarities live. If something
 game-specific is creeping into `src/`, that is the signal to widen the adapter
 interface instead.
 
+**Two things this file describes that do not exist yet**, said plainly so
+nobody goes hunting for them: `adapters/`, above, and the MCP surface itself.
+The name says "over MCP" and the tool layer is the next piece of work; today
+the working entry points are `src/session.js` and `spike/first-turn.js`. When
+the server lands, its transport and the names of its tools and resources
+belong in this file, so that a client contract is never something an agent has
+to infer from the code.
+
 ## Getting set up
 
 ```sh
+node --version                       # 20 or newer; package.json says so
 git submodule update --init          # vendor/quixe
 npm test                             # no story file needed
 ```
@@ -129,6 +148,15 @@ time.
 
 ## Things that bit us, so they need not bite again
 
+- **One interpreter per process.** The vendored libraries find each other
+  through the browser globals `src/shim.js` installs, so a second
+  `Session.start()` in the same process would hand back a session sharing a VM
+  with the first. It refuses instead, with a message saying why, and a test
+  asserts that it fails fast. `node:vm` is the fix if concurrency is ever
+  wanted. This was written into `shim.js` as a comment before the test suite
+  existed, and the suite then opened four sessions and hung for two minutes —
+  which is why it is stated here and enforced in code, rather than left
+  somewhere a reader has to find.
 - **`vendor/package.json` declares `"type": "commonjs"` on purpose.** The
   vendored scripts are browser scripts with a `try { exports.X = X } catch {}`
   escape hatch. Under this package's `"type": "module"` that hatch fails
@@ -180,3 +208,14 @@ object prints the answers into a test log that may well be committed. So the
 general rule is the journal's rule — **say what went wrong, never the keys or
 values it went wrong on.** Assert on counts, shapes and membership; never
 diff a structure that could be holding a game.
+
+```js
+// No. One failure prints every room, ritual and answer into a log that
+// may well get committed.
+assert.deepEqual(adapter.rooms(state), expectedRooms);
+
+// Yes. A failure says what is wrong and holds nothing. assert.ok prints
+// its message, not the value it was given.
+assert.equal(adapter.rooms(state).length, 4);
+assert.ok(adapter.rooms(state).includes(startRoom), 'start room not listed');
+```
