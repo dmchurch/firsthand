@@ -153,10 +153,10 @@ time.
   `Session.start()` in the same process would hand back a session sharing a VM
   with the first. It refuses instead, with a message saying why, and a test
   asserts that it fails fast. `node:vm` is the fix if concurrency is ever
-  wanted. This was written into `shim.js` as a comment before the test suite
-  existed, and the suite then opened four sessions and hung for two minutes —
+  wanted. This went into `shim.js` as a comment when the shim was written, and
+  the very next test file opened four sessions and hung for two minutes —
   which is why it is stated here and enforced in code, rather than left
-  somewhere a reader has to find.
+  somewhere a reader has to go and find.
 - **`vendor/package.json` declares `"type": "commonjs"` on purpose.** The
   vendored scripts are browser scripts with a `try { exports.X = X } catch {}`
   escape hatch. Under this package's `"type": "module"` that hatch fails
@@ -208,6 +208,9 @@ object prints the answers into a test log that may well be committed. So the
 general rule is the journal's rule — **say what went wrong, never the keys or
 values it went wrong on.** Assert on counts, shapes and membership; never
 diff a structure that could be holding a game.
+
+Illustrative — `adapters/` does not exist yet, so `adapter.rooms()` is a shape
+to write against and not a function to call:
 
 ```js
 // No. One failure prints every room, ritual and answer into a log that
