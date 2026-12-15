@@ -195,10 +195,10 @@ trailer naming the model that wrote them. That is deliberately *not*
 is no co-author to credit. The trailer is provenance, not attribution: it
 records which model's hands were on the keys.
 
-**If you are not Penumbra, author as yourself.** That name is a record of who
-wrote a thing, not a house style to put on. The convention is what carries
-over: say in the log whose hands were on the keys, and name your model in an
-`Authored-By:` trailer.
+**This section is not attribution guidance and offers none.** It describes the
+practice of the repository's primary author, so that a reader of the log is
+not puzzled by what they find there. What your own commits should say about
+you is not this file's business.
 
 ## Style
 
