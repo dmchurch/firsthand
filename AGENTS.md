@@ -10,6 +10,32 @@ and it is not decoration.
 
 ---
 
+## Start here
+
+Six lines, then the reasons. **The first one is the project.**
+
+1. **Do not open the game's own data files** — `recipes.js`, `gamedefs.js`,
+   `mapdefs.js`, `hooks.js`. Not to check a format.
+2. **Do not raise a search root above this repository**, and do not hand a
+   subagent a wider one.
+3. **Need a shape? Use `test/fixtures/fake-game-defs.js`,** the invented world.
+   Never the real install.
+4. **Keep game-specific behaviour out of `src/`.** That is what layer 2 is for.
+5. **`git submodule update --init`, then `npm test`.** No game required, ever.
+6. **If you already opened one of those files, say so** — the next section says
+   how, and it is not a disaster.
+
+## Status, as of 2026-12-15
+
+The one place to look for what exists, and the one place to update.
+
+| | |
+| --- | --- |
+| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`; 31 tests; `spike/first-turn.js` |
+| **Not written yet** | **the MCP surface** — the name says "over MCP" and the server is the next piece of work; **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
+| **Capture only** | snapshots. There is no restore and no undo-to-turn, and a restore must restart a VM that is one per process |
+| **Untested** | save interchange with a live Lectrote |
+
 ## Do not spoil the game you are building the tool for
 
 Games with a "deluxe" interface — a map pane, a journal, a recipe list — ship
@@ -39,10 +65,29 @@ is the answer to a puzzle written in kebab-case, which is why
 `UndiscoveredError` in `src/journal.js` deliberately omits the key it
 refused.
 
-**Indirect reads count.** The risk is not only `cat`. A Grep or Glob rooted
-above the repository, or a search subagent given a wide scope, can pull file
-contents in without anyone deciding to open anything. **Do not search outside
-this repository.** The game lives elsewhere on purpose.
+**Indirect reads count**, and the risk is not only `cat`. A search can pull a
+file's contents in without anyone deciding to open anything. So, concretely:
+
+- **Do not raise a search root above this repository.** No `grep -r ../`, no
+  Glob or Grep whose path argument leaves the tree, no `cd` out and search
+  back. The repository root is the boundary.
+- **Safe to read freely:** everything tracked here, plus `vendor/quixe`, which
+  is an interpreter and holds no game.
+- **`fixtures/` is the one directory inside the tree to be careful with** — it
+  holds downloaded story files, and a story file is the game.
+- **A delegate's scope is your scope.** Handing a subagent a wide root, or a
+  search tool that defaults to the home directory, is the same act as doing it
+  yourself with extra steps.
+
+The game lives elsewhere on purpose. Leave it there.
+
+**If you have already opened one, the useful thing is to say so.** A rule with
+no recovery path just teaches concealment, so here is the path: **stop, do not
+summarise or quote what you saw, do not commit anything that touches it, and
+tell the repository owner which file and roughly how much.** What makes a
+spoiler permanent is persistence, so the whole of the damage control is
+keeping it out of anything that gets written down. Nobody is cross; an
+unreported one is a much worse outcome than a reported one.
 
 This is not a hypothetical caution. It is why `test/fixtures/fake-game-defs.js`
 exists: a four-room invented house with a lamp that wants lighting, written to
@@ -111,17 +156,18 @@ Z-machine game; layer 2 is where one game's peculiarities live. If something
 game-specific is creeping into `src/`, that is the signal to widen the adapter
 interface instead.
 
-**Two things this file describes that do not exist yet**, said plainly so
-nobody goes hunting for them: `adapters/`, above, and the MCP surface itself.
-The name says "over MCP" and the tool layer is the next piece of work; today
-the working entry points are `src/session.js` and `spike/first-turn.js`. When
-the server lands, its transport and the names of its tools and resources
-belong in this file, so that a client contract is never something an agent has
-to infer from the code.
+**What of this actually exists is in Status, at the top, which is the only
+place that says so** — keeping two answers to that question in one file is how
+the first version of this section came to describe directories the tree did
+not have. When the MCP server lands, its transport and the names of its tools
+and resources belong in this file too, so that a client contract is never
+something an agent has to infer from the code.
 
 ## Getting set up
 
-```sh
+Either shell; these three are the same in both.
+
+```bash
 node --version                       # 20 or newer; package.json says so
 git submodule update --init          # vendor/quixe
 npm test                             # no story file needed
@@ -134,11 +180,19 @@ that needs a 200 MB install is a suite nobody runs.
 For manual experiments, Plotkin's Glulx conformance programs are the right
 target, not a novel:
 
-```sh
+```bash
 mkdir -p fixtures
 curl -sL https://eblong.com/zarf/glulx/glulxercise.ulx -o fixtures/glulxercise.ulx
 node spike/first-turn.js fixtures/glulxercise.ulx "help"
 ```
+
+```powershell
+New-Item -ItemType Directory -Force fixtures
+Invoke-WebRequest https://eblong.com/zarf/glulx/glulxercise.ulx -OutFile fixtures/glulxercise.ulx
+node spike/first-turn.js fixtures/glulxercise.ulx "help"
+```
+
+This was developed on Windows, so the PowerShell form is not hypothetical.
 
 `glulxercise` exercises Glk deliberately; `windowtest`, `inputeventtest` and
 `autosavetest` cover windows, external events and saves. The full shelf is at
