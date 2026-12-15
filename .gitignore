@@ -155,3 +155,30 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# --- firsthand ---
+
+# Never vendor the game. Read it from the player's own install.
+*.ulx
+*.gblorb
+*.blb
+*.ulb
+*.z[1-8]
+*.zblorb
+# Game-specific UI data belongs to its publisher, not to this repo.
+adapters/**/recipes.js
+adapters/**/gamedefs.js
+adapters/**/mapdefs.js
+adapters/**/hooks.js
+
+# Play artifacts
+saves/
+snapshots/
+transcripts/
+*.glkdata
+*.glksave
+autosave.*
+
+# Local config: an install path is this machine's, not the repo's
+.env
+config.local.json
