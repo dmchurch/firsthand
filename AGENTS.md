@@ -12,7 +12,7 @@ and it is not decoration.
 
 ## Start here
 
-Six lines, then the reasons. **The first one is the project.**
+Six lines, then *Status*, then the reasons. **The first one is the project.**
 
 1. **Do not open the game's own data files** — `recipes.js`, `gamedefs.js`,
    `mapdefs.js`, `hooks.js`. Not to check a format.
@@ -22,8 +22,8 @@ Six lines, then the reasons. **The first one is the project.**
    Never the real install.
 4. **Keep game-specific behaviour out of `src/`.** That is what layer 2 is for.
 5. **`git submodule update --init`, then `npm test`.** No game required, ever.
-6. **If you already opened one of those files, say so** — the next section says
-   how, and it is not a disaster.
+6. **If you already opened one of those files, say so** — *Do not spoil the
+   game you are building the tool for* says how, and it is not a disaster.
 
 ## Status, as of 2026-12-15
 
@@ -31,7 +31,7 @@ The one place to look for what exists, and the one place to update.
 
 | | |
 | --- | --- |
-| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`; 31 tests; `spike/first-turn.js` |
+| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, and `spike/first-turn.js`. For the test count, run them |
 | **Not written yet** | **the MCP surface** — the name says "over MCP" and the server is the next piece of work; **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
 | **Capture only** | snapshots. There is no restore and no undo-to-turn, and a restore must restart a VM that is one per process |
 | **Untested** | save interchange with a live Lectrote |
@@ -71,10 +71,16 @@ file's contents in without anyone deciding to open anything. So, concretely:
 - **Do not raise a search root above this repository.** No `grep -r ../`, no
   Glob or Grep whose path argument leaves the tree, no `cd` out and search
   back. The repository root is the boundary.
-- **Safe to read freely:** everything tracked here, plus `vendor/quixe`, which
-  is an interpreter and holds no game.
-- **`fixtures/` is the one directory inside the tree to be careful with** — it
-  holds downloaded story files, and a story file is the game.
+- **Safe to read freely:** everything tracked here, and `vendor/quixe`, which
+  is an interpreter. It does carry one story file,
+  `vendor/quixe/stories/glulxercise.ulx` — Plotkin's conformance program, not
+  a game anyone plays. Said after looking, because the first version of this
+  line claimed the submodule held no story at all.
+- **`fixtures/` at the root is the one directory in the tree to be wary of**,
+  for exactly one reason: it is where story files get downloaded, so a
+  commercial game's `.gblorb` left there is the game itself sitting in the
+  working tree. Conformance programs there are harmless. **`test/fixtures/` is
+  a different directory and is entirely safe** — it holds the invented world.
 - **A delegate's scope is your scope.** Handing a subagent a wide root, or a
   search tool that defaults to the home directory, is the same act as doing it
   yourself with extra steps.
@@ -82,12 +88,20 @@ file's contents in without anyone deciding to open anything. So, concretely:
 The game lives elsewhere on purpose. Leave it there.
 
 **If you have already opened one, the useful thing is to say so.** A rule with
-no recovery path just teaches concealment, so here is the path: **stop, do not
-summarise or quote what you saw, do not commit anything that touches it, and
-tell the repository owner which file and roughly how much.** What makes a
-spoiler permanent is persistence, so the whole of the damage control is
-keeping it out of anything that gets written down. Nobody is cross; an
-unreported one is a much worse outcome than a reported one.
+no recovery path just teaches concealment, so here is one.
+
+**Stop. Do not summarise or quote what you saw, and do not commit anything
+that touches it.** Persistence is what makes a spoiler permanent, so keeping
+it out of what gets written down is most of the damage control — **but not
+all of it, because the session that read the file is itself a record.** If
+your harness can discard that context, that is the stronger remedy, and it is
+worth asking for rather than assuming.
+
+*The rest of this paragraph is the primary author's own practice and nothing
+the repository's owner has ruled on: then say which file you opened and
+roughly how much of it, early, because an unreported spoiler is a worse
+outcome for the project than a reported one. Keep that or strike it as suits
+whoever you answer to.*
 
 This is not a hypothetical caution. It is why `test/fixtures/fake-game-defs.js`
 exists: a four-room invented house with a lamp that wants lighting, written to
@@ -141,8 +155,9 @@ the tree, reporting the path and nothing else.
 ```
 src/            layer 1: general. Nothing here knows about any one game.
 adapters/       layer 2: per-game. State extraction, travel channel, map.
-                NOT YET CREATED. When it is, it belongs at the root beside
-                src/, not inside it.
+                Whether it exists yet is answered in Status, above, and
+                nowhere else. When it is made, it belongs at the root
+                beside src/, not inside it.
 spike/          experiments. Not the public surface, and not stable --
                 but `npm run spike` and the manual recipe below both use
                 `spike/first-turn.js`, so it is not spare either.
@@ -156,11 +171,13 @@ Z-machine game; layer 2 is where one game's peculiarities live. If something
 game-specific is creeping into `src/`, that is the signal to widen the adapter
 interface instead.
 
-**What of this actually exists is in Status, at the top, which is the only
-place that says so** — keeping two answers to that question in one file is how
-the first version of this section came to describe directories the tree did
-not have. When the MCP server lands, its transport and the names of its tools
-and resources belong in this file too, so that a client contract is never
+**Status, at the top, is where this file answers what exists; nothing else
+here should.** Keeping two answers to that question in one document is how
+this section came to describe directories the tree did not have — and
+`test/agents-md.test.js` now fails if `adapters/` appears while Status still
+calls it unwritten, because a claim nobody can check is the one that rots.
+When the MCP server lands, its transport and the names of its tools and
+resources belong in this file too, so that a client contract is never
 something an agent has to infer from the code.
 
 ## Getting set up
@@ -178,7 +195,15 @@ hand-written update objects and an invented world. Keep it that way; a suite
 that needs a 200 MB install is a suite nobody runs.
 
 For manual experiments, Plotkin's Glulx conformance programs are the right
-target, not a novel:
+target, not a novel. **The submodule already carries one** —
+`vendor/quixe/stories/glulxercise.ulx`, byte-identical to the download below —
+so the quickest run needs no network at all:
+
+```bash
+node spike/first-turn.js vendor/quixe/stories/glulxercise.ulx "help"
+```
+
+For the rest of the shelf:
 
 ```bash
 mkdir -p fixtures
@@ -192,7 +217,9 @@ Invoke-WebRequest https://eblong.com/zarf/glulx/glulxercise.ulx -OutFile fixture
 node spike/first-turn.js fixtures/glulxercise.ulx "help"
 ```
 
-This was developed on Windows, so the PowerShell form is not hypothetical.
+This is developed on Windows. **Both forms were run before being written here**,
+and each produced a file whose SHA-256 matches the vendored copy
+(`b732127f…`), which is also how the byte-identical claim above was settled.
 
 `glulxercise` exercises Glk deliberately; `windowtest`, `inputeventtest` and
 `autosavetest` cover windows, external events and saves. The full shelf is at
@@ -268,8 +295,8 @@ general rule is the journal's rule — **say what went wrong, never the keys or
 values it went wrong on.** Assert on counts, shapes and membership; never
 diff a structure that could be holding a game.
 
-Illustrative — `adapters/` does not exist yet, so `adapter.rooms()` is a shape
-to write against and not a function to call:
+Illustrative: `adapter.rooms()` is a shape to write against, not a function to
+call. Whether layer 2 exists is Status's question, not this section's.
 
 ```js
 // No. One failure prints every room, ritual and answer into a log that
