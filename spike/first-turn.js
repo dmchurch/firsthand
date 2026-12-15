@@ -13,6 +13,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { Screen, turnToMarkdown } from '../src/render.js';
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const QUIXE = path.join(HERE, '..', 'vendor', 'quixe', 'src');
 const require = createRequire(import.meta.url);
@@ -196,8 +198,12 @@ GiLoad.load_run({
 }, image, { format: 'array' });
 const u1 = await first;
 
+const screen = new Screen();
+
 console.log('=== first update ===');
 console.log(describe(u1));
+console.log('\n--- as markdown ---');
+console.log(turnToMarkdown({ command: null, ...screen.apply(u1) }));
 
 const lineWindow = (u1.input ?? []).find((i) => i.type === 'line');
 if (!lineWindow) {
@@ -210,8 +216,6 @@ iface.accept({ type: 'line', gen: generation, window: lineWindow.id, value: comm
 const u2 = await second;
 
 console.log(`\n=== after "${command}" ===`);
-console.log(describe(u2));
-
-console.log('\n=== raw second update, for the record ===');
-console.log(JSON.stringify(u2, null, 1).slice(0, 2000));
+console.log('\n--- as markdown ---');
+console.log(turnToMarkdown({ command, ...screen.apply(u2) }));
 process.exit(0);
