@@ -158,18 +158,31 @@ vite.config.ts.timestamp-*
 
 # --- firsthand ---
 
-# Never vendor the game. Read it from the player's own install.
+# Story files, anywhere. Never vendor the game; read it from the player's
+# own install at runtime.
 *.ulx
 *.gblorb
 *.blb
 *.ulb
-*.z[1-8]
 *.zblorb
-# Game-specific UI data belongs to its publisher, not to this repo.
-adapters/**/recipes.js
-adapters/**/gamedefs.js
-adapters/**/mapdefs.js
-adapters/**/hooks.js
+*.z[1-8]
+
+# The downloaded conformance corpus. Not ours to redistribute, and one
+# curl away; see AGENTS.md.
+/fixtures/
+
+# A publisher's UI data, by the names it ships under, AT ANY DEPTH. These
+# were once scoped to adapters/, which left fixtures/gamedefs.js and
+# test/fixtures/recipes.js committable -- and copying a real file into a
+# fixtures folder "just to test the adapter" is the likeliest accident
+# there is. Do not narrow these patterns.
+#
+# Consequence worth knowing: an adapter of ours may not use these names
+# either. That is deliberate. Ours is test/fixtures/fake-game-defs.js.
+recipes.js
+gamedefs.js
+mapdefs.js
+hooks.js
 
 # Play artifacts
 saves/
@@ -179,6 +192,6 @@ transcripts/
 *.glksave
 autosave.*
 
-# Local config: an install path is this machine's, not the repo's
+# Local config: an install path is this machine's, not the repository's
 .env
 config.local.json

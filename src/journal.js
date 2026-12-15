@@ -38,11 +38,20 @@ const EMPTY = {
 
 /**
  * Pick the variant of a key that the current flags select. Keys may carry
- * `+suffix` variants; the most specific matching one wins, the bare key is
- * the fallback.
+ * `+suffix` variants, chosen by story flags, so one entry reads differently
+ * as the game moves.
+ *
+ * **The first set flag with a matching variant wins**, flags taken in sorted
+ * order. An earlier comment here claimed "most specific wins", which the code
+ * never did; sorting at least makes the choice deterministic rather than
+ * dependent on how the state object happened to be built.
+ *
+ * What a real game does when two flags both match is unknown, and worth
+ * finding out before an adapter relies on it. Until then this is a guess that
+ * knows it is one.
  */
 function resolveVariant(table, key, misc) {
-    for (const flag of Object.keys(misc ?? {})) {
+    for (const flag of Object.keys(misc ?? {}).sort()) {
         if (!misc[flag]) continue;
         const variant = `${key}+${flag}`;
         if (variant in table) return variant;

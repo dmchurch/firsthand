@@ -17,17 +17,42 @@ that data as plain files beside the story. For the game this was first built
 against, three JavaScript files in the install directory contain **every room,
 every ritual, every formula and every puzzle answer**, in readable text.
 
-**Do not open them.** Not to check a format. Not to "just see the shape." One
-`cat` ends someone's playthrough permanently, and it cannot be undone by
-deciding to forget.
+They are, by the names they ship under: **`recipes.js`, `gamedefs.js`,
+`mapdefs.js` and `hooks.js`**. You cannot avoid what you cannot recognise, so
+they are named here; `.gitignore` names them too, and a test asserts it.
+
+**Do not open them.** Not to check a format. Not to "just see the shape."
+
+**How long the damage lasts depends on who you are, and it is worth being
+precise.** For a human it is permanent. For an agent the obvious reading is
+"only this session" — but that is the wrong thing to relax about, because
+this is a project whose *point* is an agent playing later. What actually
+carries a spoiler forward is **persistence**: a transcript that gets saved, a
+memory file, a log entry, a commit message, a comment. Read one of these
+files and you are one careless summary away from making it permanent for the
+agent who plays next, who may well be you.
+
+**Key names are spoilers too.** Not only prose. An opaque-looking identifier
+is the answer to a puzzle written in kebab-case, which is why
+`UndiscoveredError` in `src/journal.js` deliberately omits the key it
+refused.
+
+**Indirect reads count.** The risk is not only `cat`. A Grep or Glob rooted
+above the repository, or a search subagent given a wide scope, can pull file
+contents in without anyone deciding to open anything. **Do not search outside
+this repository.** The game lives elsewhere on purpose.
 
 This is not a hypothetical caution. It is why `test/fixtures/fake-game-defs.js`
 exists: a four-room invented house with a lamp that wants lighting, written to
 the same schema, so that every adapter can be built and tested without the real
-thing. **If you need to know a shape, the fixture is the answer.** If the
-fixture is wrong or incomplete, fix the fixture — ideally from documentation,
-or by delegating the reading to a subagent under instructions to report
-*schema only*, never a name or a value. That is how the current one was made.
+thing. **If you need to know a shape, the fixture is the answer.**
+
+If the fixture is genuinely wrong or incomplete, prefer documentation. The
+remaining route is to delegate the reading to a subagent instructed to report
+*schema only* — never a name, never a value, and saying what it withheld.
+**That route needs the repository owner's explicit go-ahead before you take
+it, every time.** It is not a loophole in the rule above; it is a decision
+someone else makes, and it is how the current fixture was built.
 
 The same rule binds the code:
 
@@ -52,7 +77,9 @@ weaken it. **Using this with a commercial game means owning that game.**
 ```
 src/            layer 1: general. Nothing here knows about any one game.
 adapters/       layer 2: per-game. State extraction, travel channel, map.
-spike/          experiments. Deletable. Not part of the public surface.
+spike/          experiments. Not the public surface, and not stable --
+                but `npm run spike` and the manual recipe below both use
+                `spike/first-turn.js`, so it is not spare either.
 test/           node --test. fixtures/fake-game-defs.js is the invented world.
 vendor/quixe    git submodule, upstream erkyrath/quixe.
 fixtures/       downloaded story files. Gitignored. See below.
@@ -96,27 +123,38 @@ time.
   escape hatch. Under this package's `"type": "module"` that hatch fails
   silently and every library appears not to export. The scope file is the
   documented fix; it is not inside the submodule, so nothing is dirtied.
-- **The libraries export instances *and* classes**, and `gi_load` accepts them
-  through its options, so sessions can be per-game rather than global. Prefer
-  passing instances over relying on globals.
+- **Most of the libraries export a ready instance as well as their class**,
+  and `gi_load` accepts them through its options, so sessions can be per-game
+  rather than global. **`gi_dispa.js` and `gi_blorb.js` export only the
+  class**, so those must be constructed. Prefer passing instances over
+  relying on globals.
 - **Hand `gi_load` the story as bytes** via its pre-loaded image argument
   rather than letting it fetch a URL. File access stays ours and no
   `XMLHttpRequest` fake is needed.
 - **Newer Quixe asks the display layer for libraries by name**, via
   `GlkOte.getlibrary('Dialog')`. A GlkOte implementation that omits it will
   fail inside VM startup with a confusing stack.
-- **Content runs arrive flattened** as `style, text, style, text`, and an
-  update carries `windows` only when the window set changes. A session must
+- **Content runs usually arrive flattened** as `style, text, style, text` —
+  but a run carrying a hyperlink arrives as an object, `{style, text,
+  hyperlink}` (`glkapi.js`). Handle both; `src/render.js` does. An update
+  carries `windows` only when the window set changes, so a session must
   remember the layout.
-- **Emphasis markers must sit inside the surrounding spaces.** `*word *ends`
+- **Spaces go outside emphasis markers**, never inside them. `*word *ends`
   renders as no emphasis at all.
 
 ## Style
 
 Plain, boring JavaScript. Comments explain *why*, since the *what* is usually
-visible. Tests are `node --test`, no framework. Errors are loud: a mistake
-should fail at the point it happens rather than quietly becoming an empty
-string, which in this project is how a silent failure becomes a spoiler.
+visible. Tests are `node --test`, no framework.
+
+**Errors are loud, and empty-handed.** A mistake should fail where it happens
+rather than quietly becoming an empty string, which in this project is how a
+silent failure becomes a spoiler. But the two rules collide the moment
+adapters hold real data: one failed `assert.deepEqual` on a definitions
+object prints the answers into a test log that may well be committed. So the
+general rule is the journal's rule — **say what went wrong, never the keys or
+values it went wrong on.** Assert on counts, shapes and membership; never
+diff a structure that could be holding a game.
 - **Quixe fetches Dialog through `GlkOte.getlibrary('Dialog')`**, not through
   the options it was handed. A display layer that returns the unwrapped
   Dialog there will silently bypass any interception of saves or autosaves.
