@@ -13,9 +13,11 @@ and it is not decoration.
 ## Do not spoil the game you are building the tool for
 
 Games with a "deluxe" interface — a map pane, a journal, a recipe list — ship
-that data as plain files beside the story. For the game this was first built
-against, three JavaScript files in the install directory contain **every room,
-every ritual, every formula and every puzzle answer**, in readable text.
+that data as plain files beside the story. For **Hadean Lands**, the game
+this was first built against, four JavaScript files in the install directory
+contain **every room, every ritual, every formula and every puzzle answer**,
+in readable text. (Knowing the title gives nothing away about its contents;
+the files are the hazard, and `test/gitignore.test.js` names it too.)
 
 They are, by the names they ship under: **`recipes.js`, `gamedefs.js`,
 `mapdefs.js` and `hooks.js`**. You cannot avoid what you cannot recognise, so
@@ -70,7 +72,16 @@ The same rule binds the code:
 Story files and a publisher's UI data belong to their publisher. `firsthand`
 ships the code that *finds* them in the player's own installation and reads
 them at runtime. It never carries them. `.gitignore` enforces this; do not
-weaken it. **Using this with a commercial game means owning that game.**
+weaken it, and `test/gitignore.test.js` checks it both ways.
+
+**But an ignored file is not an absent file.** A real `gamedefs.js` copied
+into `fixtures/` can no longer be committed — and still sits in the working
+tree, where a plain `grep -r` will happily read it. The same rules would also
+hide an adapter file of our own named `hooks.js` with no warning at all. So
+the suite additionally fails if any of those four names exists anywhere in
+the tree, reporting the path and nothing else.
+
+**Using this with a commercial game means owning that game.**
 
 ## Layout
 
@@ -132,8 +143,14 @@ time.
   rather than letting it fetch a URL. File access stays ours and no
   `XMLHttpRequest` fake is needed.
 - **Newer Quixe asks the display layer for libraries by name**, via
-  `GlkOte.getlibrary('Dialog')`. A GlkOte implementation that omits it will
-  fail inside VM startup with a confusing stack.
+  `GlkOte.getlibrary('Dialog')` — *not* through the options it was handed.
+  Two ways to lose: omit the method and startup fails inside the VM with a
+  confusing stack; return the *unwrapped* Dialog and any interception of
+  saves or autosaves is silently bypassed, which fails by doing nothing at
+  all.
+- **Autosave fires only when the VM resumes from a real input event** — line,
+  char, mouse or hyperlink. The opening turn has none, legitimately: going
+  back to the start is a restart, not a restore.
 - **Content runs usually arrive flattened** as `style, text, style, text` —
   but a run carrying a hyperlink arrives as an object, `{style, text,
   hyperlink}` (`glkapi.js`). Handle both; `src/render.js` does. An update
@@ -141,6 +158,14 @@ time.
   remember the layout.
 - **Spaces go outside emphasis markers**, never inside them. `*word *ends`
   renders as no emphasis at all.
+
+## Commits
+
+Commits here are authored as **Penumbra**, and carry an `Authored-By:`
+trailer naming the model that wrote them. That is deliberately *not*
+`Co-Authored-By:` — GitHub renders that one as a co-author credit, and there
+is no co-author to credit. The trailer is provenance, not attribution: it
+records which model's hands were on the keys.
 
 ## Style
 
@@ -155,9 +180,3 @@ object prints the answers into a test log that may well be committed. So the
 general rule is the journal's rule — **say what went wrong, never the keys or
 values it went wrong on.** Assert on counts, shapes and membership; never
 diff a structure that could be holding a game.
-- **Quixe fetches Dialog through `GlkOte.getlibrary('Dialog')`**, not through
-  the options it was handed. A display layer that returns the unwrapped
-  Dialog there will silently bypass any interception of saves or autosaves.
-- **Autosave fires only when the VM resumes from a real input event** — line,
-  char, mouse or hyperlink. The opening turn has none, legitimately: going
-  back to the start is a restart, not a restore.

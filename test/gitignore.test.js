@@ -9,6 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -76,4 +77,41 @@ test('nothing resembling a publisher\'s data is actually tracked', () => {
     const forbidden = /(^|\/)(recipes|gamedefs|mapdefs|hooks)\.js$|\.(ulx|gblorb|blb|ulb|zblorb|z[1-8])$/;
     const found = tracked.filter((f) => forbidden.test(f));
     assert.deepEqual(found, [], 'these should never have been committed');
+});
+
+/* An ignored file is not an absent file.
+ *
+ * A real gamedefs.js copied into fixtures/ can no longer be committed -- and
+ * still sits in the working tree, where a plain `grep -r` will read it
+ * without anyone deciding to open anything. The same rules would also hide
+ * an adapter file of our own named hooks.js, with no warning at all.
+ *
+ * So: fail if one is there, and say where. The path only. If this ever trips
+ * on a file of ours, the answer is to rename ours, not to relax the rule.
+ */
+const FORBIDDEN_NAMES = new Set(['recipes.js', 'gamedefs.js', 'mapdefs.js', 'hooks.js']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'fixtures']);
+
+function* walk(dir, rel = '') {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const here = rel ? `${rel}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+            if (SKIP_DIRS.has(entry.name)) {
+                // fixtures/ is scanned separately: it is the likeliest
+                // landing place and the one we most want to know about.
+                if (entry.name === 'fixtures') yield* walk(path.join(dir, entry.name), here);
+                continue;
+            }
+            yield* walk(path.join(dir, entry.name), here);
+        } else if (FORBIDDEN_NAMES.has(entry.name)) {
+            yield here;
+        }
+    }
+}
+
+test('no publisher data file is sitting in the working tree', () => {
+    const found = [...walk(ROOT)];
+    assert.deepEqual(found, [],
+        'a file with a publisher data name is present. Ignored is not absent: '
+        + 'a plain grep still reads it. Move or rename it.');
 });
