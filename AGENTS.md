@@ -79,11 +79,11 @@ file's contents in without anyone deciding to open anything. So, concretely:
   `vendor/quixe/stories/glulxercise.ulx` — Plotkin's conformance program, not
   a game anyone plays. Said after looking, because the first version of this
   line claimed the submodule held no story at all.
-- **`fixtures/` at the root is the one directory in the tree to be wary of**,
-  for exactly one reason: it is where story files get downloaded, so a
-  commercial game's `.gblorb` left there is the game itself sitting in the
-  working tree. Conformance programs there are harmless. **`test/fixtures/` is
-  a different directory and is entirely safe** — it holds the invented world.
+- **`fixtures/` at the root holds conformance programs and nothing else**, and
+  that is now enforced rather than hoped for: see *Nothing a game needs may
+  live in the tree*. It is still the place where a story file would arrive if
+  one ever did, so it is worth recognising by name. **`test/fixtures/` is a
+  different directory entirely** — the invented world, no story file in it.
 - **A delegate's scope is your scope.** Handing a subagent a wide root, or a
   search tool that defaults to the home directory, is the same act as doing it
   yourself with extra steps.
@@ -210,7 +210,9 @@ spike/          experiments. Not the public surface, and not stable --
                 `spike/first-turn.js`, so it is not spare either.
 test/           node --test. fixtures/fake-game-defs.js is the invented world.
 vendor/quixe    git submodule, upstream erkyrath/quixe.
-fixtures/       downloaded story files. Gitignored. See below.
+fixtures/       Plotkin's conformance programs. Gitignored, AND allowlisted
+                by hash -- nothing else that is really a story file may sit
+                here, or anywhere else in the tree.
 ```
 
 The split is the design, not tidiness. Layer 1 should work for any Glulx or
@@ -239,7 +241,7 @@ npm test                             # no story file needed
 
 The test suite deliberately requires **no game at all** — the fixtures are
 hand-written update objects and an invented world. Keep it that way; a suite
-that needs a 200 MB install is a suite nobody runs.
+that needs a commercial game installed is a suite nobody runs.
 
 For manual experiments, Plotkin's Glulx conformance programs are the right
 target, not a novel. **The submodule already carries one** —
@@ -267,6 +269,12 @@ node spike/first-turn.js fixtures/glulxercise.ulx "help"
 This is developed on Windows. **Both forms were run before being written here**,
 and each produced a file whose SHA-256 matches the vendored copy
 (`b732127f…`), which is also how the byte-identical claim above was settled.
+
+**A newly downloaded conformance program will fail `npm test` until you add
+its hash** to `test/known-story-files.json`. That is deliberate, not a snag:
+the test cannot tell Plotkin's work from a commercial game by looking at it,
+so a person decides, once, per file, and writes down where it came from. The
+failure message says so too.
 
 `glulxercise` exercises Glk deliberately; `windowtest`, `inputeventtest` and
 `autosavetest` cover windows, external events and saves. The full shelf is at
