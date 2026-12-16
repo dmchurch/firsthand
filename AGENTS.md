@@ -12,8 +12,10 @@ and it is not decoration.
 
 ## Start here
 
-Six lines, then *Status*, then the reasons behind them. **Rule 1 is not a
-precaution this project takes — it is what the project is for.**
+Six lines, then *Status*, then the reasons behind them. **Rule 1 is the point
+of the whole thing, not a safeguard around it:** this tool exists so an agent
+can play a game it has not read, and an agent that reads the game while
+building the tool has already spent what the tool was for.
 
 1. **Do not open the game's own data files** — `recipes.js`, `gamedefs.js`,
    `mapdefs.js`, `hooks.js`. Not to check a format.
