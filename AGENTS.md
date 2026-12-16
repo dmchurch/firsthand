@@ -40,7 +40,7 @@ The one place to look for what exists, and the one place to update.
 | | |
 | --- | --- |
 | **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`, `src/rpc.js` (JSON-RPC framing and dispatch only — no MCP method is implemented yet). Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
-| **Not written yet** | **the MCP surface** — the name says "over MCP" and the server is the next piece of work; its intended contract is written down under *The MCP surface, as planned*, which describes nothing that exists. **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
+| **Not written yet** | **the MCP surface** and **the runner** — the two programs *The MCP surface, as planned* and *The runner* describe. Those sections are a contract, not a report: of what they cover, only `src/rpc.js` exists. **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
 | **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact |
 | **Unbuilt, not merely untested** | **persistence of any kind.** The vendored `dialog.js` is the *browser* backend: it keeps saves in `localStorage`, and `src/shim.js` provides that in memory, so an in-game save lives until the process exits and no further. `Dialog.streaming` is false. Filesystem saves would mean `electrofs.js` or a backend of our own, and save interchange with a live Lectrote waits on that |
 
@@ -235,9 +235,9 @@ this section came to describe directories the tree did not have — and
 `test/agents-md.test.js` now fails if `adapters/` appears while Status still
 calls it unwritten, because a claim nobody can check is the one that rots.
 The client contract belongs in this file rather than in the code, and it is
-written **before** the server rather than after: *The MCP surface, as planned*,
-below. A contract written first can be argued with; one written afterwards
-only describes whatever got built.
+written **before** the code rather than after: *The MCP surface, as planned*
+and *The runner*, below. A contract written first can be argued with; one
+written afterwards only describes whatever got built.
 
 ## The MCP surface, as planned
 
@@ -273,8 +273,10 @@ the 2025-era shape and been wrong in the first handshake.
   `_meta`. On stdio it is also how a dual-era client tells which era we are.
 - **A version we do not support is `-32022`**, with `data.supported` and
   `data.requested`, and the client retries. **Not** a fallback to `initialize`.
-- **Every result carries `resultType`** — `"complete"`, or `"input_required"`
-  for the multi-round-trip form, which we do not need.
+- **Every result carries `resultType`** — `"complete"`, `"input_required"` for
+  the multi-round-trip form, or `"task"` under the tasks extension. **We need
+  all three.** An earlier version of this line said the multi-round-trip form
+  was not needed; the resume round-trip below *is* that form.
 - **One JSON message per line, with no embedded newlines, and no batching.**
   Batching was in the 2025-03-26 revision and is not in this one, so an array
   is not a message; `src/rpc.js` refuses one rather than half-handling it.
@@ -290,48 +292,169 @@ is how a room name or a recipe key reaches a client's log. A test asserts the
 thrown value does not appear anywhere in the response.
 
 **The tools, and what each is for.** The nouns come from how a person plays,
-not from how the interpreter works.
+not from how the interpreter works. **`start` and `connect` take the runner
+to use; every other tool takes the game's handle, `game_id`**, which the runner mints and
+which is **random, not sequential** (the owner's ruling, 2026-12-16): a
+guessable handle is a handle anyone can use.
 
 | tool | what it does |
 | --- | --- |
+| `start` | open a **new** game on a given runner, and get back its handle |
+| `connect` | attach to a game **already running** on a given runner, and get back enough to orient: the turn it is at and the recent text. This is how a game someone else started — a person at a terminal client — becomes the agent's to play |
+| `wait` | block until there is new text, or until a deadline. Answers the two cases that turned out to be one: a game whose output comes on a Glk timer rather than at a prompt, and a game a person is also typing into. **Backed by the tasks extension** where the client advertises it, so it can run in the background |
 | `play` | send a line of input, get the turn back: the text, the turn number, whether a snapshot was kept |
 | `go_to` | a targeted move, delivered as an external event rather than typed input, with the gate the UI applies reimplemented here — a client must not be able to walk somewhere the game would not let a player walk |
 | `undo_to` | go back to a turn. This is a **restore**, and it replaces the worker process; it answers with the turn reached and whether that was exact |
 | `journal` | the kept notes, as the game's own journal presents them |
 | `transcript` | the turns so far, for reading rather than for replay |
 
+**What `wait` has to know about tasks**, read off Claude Code's own MCP
+documentation on 2026-12-16 rather than guessed, since that is the client this
+is built for:
+
+- **Answer with a task only when the request asks for one** — the extension
+  `io.modelcontextprotocol/tasks` under
+  `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions`.
+  Otherwise the call fails with *Unsupported result type 'task'*.
+- **The task reply is the JSON-RPC result** and needs no `content`:
+  `resultType: "task"`, `taskId`, `status`, plus `createdAt`, `lastUpdatedAt`
+  and `ttlMs`. `status` is one of `working`, `input_required`, `completed`,
+  `failed`, `cancelled`.
+- **The client then polls `tasks/get`.** Those responses carry
+  `resultType: "complete"`, and a `completed` task puts the real tool output in
+  the top-level `result.content`.
+- **`statusMessage` is not a feed.** It is one current string, replaced by each
+  `tasks/get` and **cleared** by a response that omits it. So progressive game
+  text cannot stream through it: the text accumulates in the runner, the status
+  message carries a short indicator, and the prose arrives on completion.
+- **`taskId` must be answerable on a new connection**, because the client asks
+  again after a resume. The same requirement as `game_id`, and not a
+  coincidence — both are handles into the runner.
+- **Unused by this client:** `tasks/result`, `tasks/list` and
+  `notifications/tasks`. The outcome has to live in `tasks/get`. A `-32602`
+  from us reads as an unknown task, retried for about five minutes.
+- `pollIntervalMs` is clamped to 250–30000 and defaults to 2000; a finished
+  result should be kept for at least an hour.
+
 **`map` is deliberately later.** It needs `adapters/`, layer 2 — whether that
 exists is Status's question and not this section's — and a map built from
 `src/` alone would be the game-specific logic leaking into layer 1 that the
 Layout section warns about.
 
-**One game, one child process, and the parent counts the turns.** `src/game.js`
-owns the history, the snapshots and the transcript; `src/worker.js` plays.
-The server is a third thing above `Game`. It will have to hold a reference to
-one — how many, and under what name, is the open question below — but it
-should hold no game state **of its own**: no turn count, no copy of the
-history, no cached transcript. If it starts to, that state belongs in `Game`,
-where an adapter can reach it. **A worker renumbers from
-zero every time it is replaced**, which is why turn numbers in the protocol
-are the parent's and never the worker's.
+## The runner, and why the server is not the thing that holds the game
 
-**The open question is statelessness, and it is the real design problem.** A
-modern MCP server is stateless by construction: the spec says in-flight
-requests are simply lost if the process dies and the client retries them
-against a fresh one, and the tool set must not vary as a side effect of other
-requests. **A game in progress is the most stateful thing imaginable** — a
-turn number only means something relative to a history, and `undo_to` is
-defined in terms of one. The two do not obviously fit, and pretending they do
-by hiding a single implicit game inside the server is the shape most likely to
-be wrong later. Candidate answers, none chosen: a game id minted by a `start`
-tool and passed on every later call; the story path as the identity, so the
-same game resumes; or accepting that the server owns exactly one game for its
-lifetime and saying so in `server/discover`'s `instructions`.
+**The process the client is free to kill must not be the process holding the
+game.** That is the whole of it. A modern MCP server is stateless by
+construction — the spec says state spanning requests MUST be referenced by an
+identifier the client passes each time, that a server SHOULD NOT require the
+same process for related operations, and that a client SHOULD NOT use the
+stdio process as a lifetime boundary. **A game in progress is the most stateful
+thing imaginable.** The two reconcile only if the game lives somewhere else.
 
-**Also undecided, and marked so nobody reads silence as a decision:** whether
-`transcript` paginates (the spec's cursor form is there if it should); and what
-happens to snapshots taken after a point the game has since been restored to,
-which today are simply kept.
+So there are two programs, and the split is the owner's, 2026-12-16:
+
+- **The runner** supervises games. One `Game` per game, one worker process per
+  `Game`, one interpreter per worker. It owns the history, the snapshots, the
+  transcript and the only disk writes. It runs no interpreter itself.
+- **The MCP server** is a disposable client of the runner. Since the runner is
+  named per call, it holds **nothing** between calls, not even a connection.
+  Cycle it per request if you like. (This said "a connection and nothing else"
+  until `connect` was reframed to attach to a *game* rather than to a runner.)
+
+**It is absolutely not the server's job to launch the runner** (the owner's
+ruling, and the strong form). If it could, a crashed runner would be silently
+replaced by an empty one and the call would *succeed* with the game gone.
+With no-launch, *"no runner reachable"* and *"runner has no such game"* are
+different errors and a client can say which. Custom codes for those go
+**outside** `-32768…-32000`, which the spec reserves.
+
+**Simple mode:** start the runner as a background task, then run the MCP
+server as a stdio tool pointed at it. **The runner stays boring** — a plain
+foreground process that logs to stderr and exits on a signal. No service, no
+fork-to-daemon, no PID file. Then a terminal, a scheduled task, the desktop
+app's background tasks or `nohup` all work and none is required, which matters
+more here than usual because this is developed on Windows and there is no
+systemd to assume. **The runner MAY host MCP over HTTP itself**, ideally as a
+child process, so that front end can die without taking games with it.
+
+**Both front ends are clients of one internal protocol**, and only the runner
+touches games. So MCP *semantics* are written once against an abstract channel,
+with thin per-transport bindings over them. `src/rpc.js` is the framing for the
+internal channel too: the spec's own stdio page says the format works unchanged
+over sockets, and `serve({input, output})` takes streams.
+
+**The channel between them is versioned from the start, and matched exactly.**
+Two programs shipped together but launched separately *will* drift — the
+package gets upgraded while yesterday's runner is still up. For now a mismatch
+is refused outright, with both versions named in the error. A negotiating
+handshake can come later, for the case where one side is easier to patch than
+the other; what cannot come later is the version field.
+
+**Finding the runner is the user's business, and there is no default address.**
+A command-line argument when the server is launched that way, or — for a client
+that cannot pass one — **a parameter on `start` and `connect`**, which is the
+owner's shape and the one that leaves the server holding nothing at all. An
+anonymous runner is then a real option, since an unguessable pipe name is a
+capability.
+
+**So the server never remembers a runner.** An earlier draft had a `connect`
+tool that pointed the server at one and expected it to keep that; that is the
+state the spec says MUST be a client-passed identifier, and keeping it in a
+config file would also break *only the runner writes*. Naming the runner per
+call is strictly better and needs no recovery path.
+
+**Handles are self-routing** (the owner's, 2026-12-16), which is what lets
+every tool after `start` and `connect` take one argument and still leave the
+server stateless. **The simple form: the handle is a pipe name**, and the
+pipes live in a known directory — so resolving a handle is opening it, with no
+registry lookup and nothing to go stale. On Windows that directory is the
+`\\.\pipe\` namespace with a prefix rather than a real directory; elsewhere it
+can be an actual one under the state root. A handle is therefore a
+**capability**: unguessable, and not something to write into a log.
+
+**Open, and it follows from the above:** if each game has its own pipe, then
+play traffic can go **straight to the game**, and the runner is a supervisor and
+registry rather than a relay — no hop, and no single point of failure for a
+game already in progress. That is attractive, and it revises *only the runner
+writes*: each game process would own its own snapshot file, with the runner
+owning the directory and the lifecycle. Not decided.
+
+**Turn numbers are the parent's and never the worker's**, because a worker
+renumbers from zero every time it is replaced.
+
+### Persistence, which the runner alone owns
+
+**Best-effort and eventually consistent** (the owner's ruling). A turn only has
+to reach memory before it is returned to the agent; getting it to disk is the
+runner's business, at whatever moment suits — immediately, the next idle point,
+or later. Three things follow:
+
+- **It is the latest *snapshot*, not the latest turn.** A turn judged not worth
+  keeping has none, so the recovery point may be older than the last thing the
+  agent saw. **The file records which turn number it holds**, which is what lets
+  a resume say truthfully where it landed.
+- **The write is atomic** — temp file, then rename. Eventual is fine;
+  half-written is not, and a crash mid-write is exactly when it is read.
+- **TTL expiry is the guaranteed flush point**, so the normal path always ends
+  somewhere clean and the best-effort write only has to cover hard crashes.
+
+**A game has a TTL of about ten minutes** with no requests, and then it stops.
+This is a connection timeout, not a policy about games: an agent waiting for
+something to happen in-game should be **blocking on a live poll**, and a poll
+is a request, so it keeps the game alive and the mechanism documents itself.
+**This is also what dissolves the "what should a timer do while nobody is
+watching" question** — a stopped game is not a paused clock, it is a restore,
+which the game already understands.
+
+**Picking a game back up is a round-trip, not a surprise.** When a call arrives
+for a game the runner no longer has running, it loads that game's most recent
+snapshot and answers with the multi-round-trip form: *this game was picked up
+from where it dropped, this is the turn it is at, please try again.* The client
+retries with a different JSON-RPC id, as the spec requires.
+
+**Still open, and the owner's to settle:** whether `transcript` paginates (the
+spec's cursor form is there if it should); and what happens to snapshots taken
+after a point the game has since been restored to, which today are simply kept.
 
 ## Getting set up
 
@@ -400,7 +523,9 @@ time.
   session only because `node --test` runs each file in its own process**; put
   them in one file and the second start is refused. And **restoring a snapshot
   needs a fresh interpreter, so it needs a fresh process** — which is why the
-  MCP server's design is a child process per game rather than a loop.
+  **runner's** design is a worker process per game rather than a loop. (It said
+  "the MCP server's design" until 2026-12-16, when the server stopped being the
+  thing that holds a game at all.)
 - **A Blorb-wrapped story needs `Blorb` in `load_run`'s options.** Without it,
   loading dies with *"no BlorbClass is available"* — `gi_load` builds a reader
   only from its options or a `window.BlorbClass`. `gi_blorb.js` exports only
@@ -408,6 +533,15 @@ time.
   counterintuitive split that hides `gi_load.js` under `quixe/`. A bare `.ulx`
   never needs any of this, which is why only the conformance shelf caught it;
   `test/blorb.test.js` now covers it.
+- **A timer-driven game hangs `Session.turn()` for ever, today.** Glk games can
+  ask for timer events — `glkapi.js` has `evtype_Timer` and
+  `glk_request_timer_events`, and an update carries `timer: <interval>` out to
+  the display layer. **`CaptureGlkOte.update()` ignores `arg.timer`**, and
+  `#settle()` resolves a turn only when the VM asks for *input*. So a game that
+  prints on a timer without asking for anything never settles, which is the
+  same shape as the four-sessions hang this list already records. Found
+  2026-12-16 by reading the vendored source after the owner asked for a
+  wait-for-new-text tool; the fix belongs with `wait`, in the runner.
 - **The MCP revision in your head is probably the wrong one.** On 2026-12-16
   the planned surface was written from a model's recollection and said
   `initialize`; the live specification's current revision, `2026-07-28`, has no
