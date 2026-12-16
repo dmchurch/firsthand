@@ -304,8 +304,8 @@ entirely.
 | tool | what it does |
 | --- | --- |
 | `start` | open a **new** game on a given runner, and get back its handle |
-| `connect` | attach to a game **already running**, and get back enough to orient: the turn it is at and the most recent stretch of play, which is the same view `transcript` gives by default. This is how a game someone else started — a **human** at a terminal client — becomes the agent's to play |
-| `wait` | block until there is new text, or until a deadline. Answers the two cases that turned out to be one: a game whose output comes on a Glk timer rather than at a prompt, and a game a **human** is also typing into. **Backed by the tasks extension** where the client advertises it, so it can run in the background |
+| `connect` | attach to a game **already running**, and get back enough to orient: the turn it is at and the most recent stretch of play, which is the same view `transcript` gives by default. This is how a game someone else started — a human at a terminal client — becomes the agent's to play |
+| `wait` | block until there is new text, or until a deadline. Answers the two cases that turned out to be one: a game whose output comes on a Glk timer rather than at a prompt, and a game a human is also typing into. **Backed by the tasks extension** where the client advertises it, so it can run in the background |
 | `play` | send a line of input, get the turn back: the text, the turn number, whether a snapshot was kept |
 | `go_to` | a targeted move, delivered as an external event rather than typed input, with the gate the UI applies reimplemented here — a client must not be able to walk somewhere the game would not let a player walk |
 | `undo_to` | go back to a turn. This is a **restore**, and it replaces the worker process; it answers with the turn reached and whether that was exact |
