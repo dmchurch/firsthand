@@ -329,8 +329,8 @@ time.
 
 ## Commits
 
-Commits here are authored as **Penumbra**, and carry an `Authored-By:`
-trailer naming the model that wrote them. That is deliberately *not*
+Commits here are authored as **Penumbra**, apart from the repository owner's
+own, and carry an `Authored-By:` trailer naming the model that wrote them. That is deliberately *not*
 `Co-Authored-By:` — GitHub renders that one as a co-author credit, and there
 is no co-author to credit. The trailer is provenance, not attribution: it
 records which model's hands were on the keys.
