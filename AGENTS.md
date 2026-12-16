@@ -291,22 +291,26 @@ dropping the thrown message, because an exception built by interpolating state
 is how a room name or a recipe key reaches a client's log. A test asserts the
 thrown value does not appear anywhere in the response.
 
-**The tools, and what each is for.** The nouns come from how a person plays,
-not from how the interpreter works. **`start` and `connect` take the runner
-to use; every other tool takes the game's handle, `game_id`**, which the runner mints and
-which is **random, not sequential** (the owner's ruling, 2026-12-16): a
-guessable handle is a handle anyone can use.
+**The tools, and what each is for.** The nouns come from how a player plays,
+not from how the interpreter works — and "player" here is whoever is playing,
+agent or human, as the note at the top of this file says. **Every tool takes
+the game's handle, `game_id`**, which the runner mints and which is **random,
+not sequential** (the owner's ruling, 2026-12-16): a guessable handle is a
+handle anyone can use. **`start` and `connect` may also need to name a runner**,
+and whether they do depends on how handles resolve — see *How a handle
+resolves*, below, where one of the three options removes that argument
+entirely.
 
 | tool | what it does |
 | --- | --- |
 | `start` | open a **new** game on a given runner, and get back its handle |
-| `connect` | attach to a game **already running** on a given runner, and get back enough to orient: the turn it is at and the recent text. This is how a game someone else started — a person at a terminal client — becomes the agent's to play |
-| `wait` | block until there is new text, or until a deadline. Answers the two cases that turned out to be one: a game whose output comes on a Glk timer rather than at a prompt, and a game a person is also typing into. **Backed by the tasks extension** where the client advertises it, so it can run in the background |
+| `connect` | attach to a game **already running**, and get back enough to orient: the turn it is at and the most recent stretch of play, which is the same view `transcript` gives by default. This is how a game someone else started — a **human** at a terminal client — becomes the agent's to play |
+| `wait` | block until there is new text, or until a deadline. Answers the two cases that turned out to be one: a game whose output comes on a Glk timer rather than at a prompt, and a game a **human** is also typing into. **Backed by the tasks extension** where the client advertises it, so it can run in the background |
 | `play` | send a line of input, get the turn back: the text, the turn number, whether a snapshot was kept |
 | `go_to` | a targeted move, delivered as an external event rather than typed input, with the gate the UI applies reimplemented here — a client must not be able to walk somewhere the game would not let a player walk |
 | `undo_to` | go back to a turn. This is a **restore**, and it replaces the worker process; it answers with the turn reached and whether that was exact |
 | `journal` | the kept notes, as the game's own journal presents them |
-| `transcript` | the turns so far, for reading rather than for replay |
+| `transcript` | the turns so far, for reading rather than for replay. **Paginated, by line-number range, defaulting to the most recent stretch of play** — the same view `connect` hands back, so arriving at a game and looking back through one are the same act |
 
 **What `wait` has to know about tasks**, read off Claude Code's own MCP
 documentation on 2026-12-16 rather than guessed, since that is the client this
@@ -356,10 +360,9 @@ So there are two programs, and the split is the owner's, 2026-12-16:
 - **The runner** supervises games. One `Game` per game, one worker process per
   `Game`, one interpreter per worker. It owns the history, the snapshots, the
   transcript and the only disk writes. It runs no interpreter itself.
-- **The MCP server** is a disposable client of the runner. Since the runner is
-  named per call, it holds **nothing** between calls, not even a connection.
-  Cycle it per request if you like. (This said "a connection and nothing else"
-  until `connect` was reframed to attach to a *game* rather than to a runner.)
+- **The MCP server** is a disposable client of the runner. It holds **no game
+  state at all**, and whatever else it holds — a connection, a cache of handles
+  — must be losable without consequence. Cycle it per request if you like.
 
 **It is absolutely not the server's job to launch the runner** (the owner's
 ruling, and the strong form). If it could, a crashed runner would be silently
@@ -393,31 +396,50 @@ the other; what cannot come later is the version field.
 **Finding the runner is the user's business, and there is no default address.**
 A command-line argument when the server is launched that way, or — for a client
 that cannot pass one — **a parameter on `start` and `connect`**, which is the
-owner's shape and the one that leaves the server holding nothing at all. An
-anonymous runner is then a real option, since an unguessable pipe name is a
-capability.
+owner's shape and the one that asks least of the server. An anonymous runner is
+then a real option, since an unguessable pipe name is a capability.
 
-**So the server never remembers a runner.** An earlier draft had a `connect`
-tool that pointed the server at one and expected it to keep that; that is the
-state the spec says MUST be a client-passed identifier, and keeping it in a
-config file would also break *only the runner writes*. Naming the runner per
-call is strictly better and needs no recovery path.
+**The server holds no runner as a matter of record, and may hold one as a
+cache.** The line is worth drawing precisely, because an earlier draft here
+drew it in the wrong place. A `connect` tool that *pointed the server at a
+runner* and relied on it keeping that is the state the spec says MUST be a
+client-passed identifier: wrong, and removed. A **cache of handles the server
+has already handed out** is a different object — nothing depends on it, every
+entry is re-derivable, and losing it costs a reconnection and nothing else.
+**The discriminator is whether losing it loses anything but time.**
 
-**Handles are self-routing** (the owner's, 2026-12-16), which is what lets
-every tool after `start` and `connect` take one argument and still leave the
-server stateless. **The simple form: the handle is a pipe name**, and the
-pipes live in a known directory — so resolving a handle is opening it, with no
-registry lookup and nothing to go stale. On Windows that directory is the
-`\\.\pipe\` namespace with a prefix rather than a real directory; elsewhere it
-can be an actual one under the state root. A handle is therefore a
-**capability**: unguessable, and not something to write into a log.
+**How a handle resolves is an implementation choice, and there are three.**
+An earlier version of this section called self-routing handles a ruling; they
+are the owner's preferred *default*, not a requirement, and the distinction
+matters because the other two are simpler where they apply.
 
-**Open, and it follows from the above:** if each game has its own pipe, then
-play traffic can go **straight to the game**, and the runner is a supervisor and
-registry rather than a relay — no hop, and no single point of failure for a
-game already in progress. That is attractive, and it revises *only the runner
-writes*: each game process would own its own snapshot file, with the runner
-owning the directory and the lifecycle. Not decided.
+1. **Runner given on the command line.** Then the handle is **purely
+   runner-defined** — it means nothing outside that runner, and `start` and
+   `connect` need no runner parameter at all, because there is only one. The
+   simplest deployment, and the one to reach for first.
+2. **Self-routing handles**, the owner's default where the platform allows it:
+   **the handle is a pipe name**, in a known directory, so resolving it is
+   opening it — no registry, nothing to go stale. On Windows that directory is
+   the `\\.\pipe\` namespace with a prefix rather than a real directory;
+   elsewhere it can be an actual one under the state root.
+3. **A cache in the server**, mapping handles it has handed out to runner
+   addresses, so a restarted server does not need `connect` again. **This is a
+   cache and not a record**, and the test it must keep passing is that losing
+   it costs only time: every entry is re-derivable by connecting again. That is
+   what keeps it from contradicting *only the runner writes*, which is about
+   the state of games and not about a server's own convenience.
+
+A handle is a **capability** under (2) in particular: unguessable, and not
+something to write into a log.
+
+**Per-game pipes still terminate at the runner** (the owner's correction,
+2026-12-16, against my inference that they would let traffic bypass it). They
+are runner endpoints and **largely interchangeable** — any of them will serve
+any request — and what a per-game pipe adds is a **default handle**, so a
+client talking down that pipe need not name the game each time. So the runner
+stays the only thing that touches a game, and *only the runner writes* survives
+intact. My version would have made each game process its own writer, which is
+more moving parts for no gain I could name when asked.
 
 **Turn numbers are the parent's and never the worker's**, because a worker
 renumbers from zero every time it is replaced.
@@ -452,9 +474,11 @@ snapshot and answers with the multi-round-trip form: *this game was picked up
 from where it dropped, this is the turn it is at, please try again.* The client
 retries with a different JSON-RPC id, as the spec requires.
 
-**Still open, and the owner's to settle:** whether `transcript` paginates (the
-spec's cursor form is there if it should); and what happens to snapshots taken
+**Still open, and the owner's to settle:** what happens to snapshots taken
 after a point the game has since been restored to, which today are simply kept.
+*(`transcript`'s pagination was settled on 2026-12-16 — by line-number range,
+defaulting to the most recent play — and so was whether per-game pipes bypass
+the runner. They do not.)*
 
 ## Getting set up
 
