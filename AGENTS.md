@@ -12,7 +12,8 @@ and it is not decoration.
 
 ## Start here
 
-Six lines, then *Status*, then the reasons. **The first one is the project.**
+Six lines, then *Status*, then the reasons behind them. **Rule 1 is not a
+precaution this project takes — it is what the project is for.**
 
 1. **Do not open the game's own data files** — `recipes.js`, `gamedefs.js`,
    `mapdefs.js`, `hooks.js`. Not to check a format.
