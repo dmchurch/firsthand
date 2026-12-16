@@ -37,7 +37,7 @@ The one place to look for what exists, and the one place to update.
 | **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, and `spike/first-turn.js`. For the test count, run them |
 | **Not written yet** | **the MCP surface** — the name says "over MCP" and the server is the next piece of work; **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
 | **Capture only** | snapshots. There is no restore and no undo-to-turn, and a restore must restart a VM that is one per process |
-| **Untested** | save interchange with a live Lectrote |
+| **Unbuilt, not merely untested** | **persistence of any kind.** The vendored `dialog.js` is the *browser* backend: it keeps saves in `localStorage`, and `src/shim.js` provides that in memory, so an in-game save lives until the process exits and no further. `Dialog.streaming` is false. Filesystem saves would mean `electrofs.js` or a backend of our own, and save interchange with a live Lectrote waits on that |
 
 ## Do not spoil the game you are building the tool for
 
@@ -150,6 +150,50 @@ tree, where a plain `grep -r` will happily read it. The same rules would also
 hide an adapter file of our own named `hooks.js` with no warning at all. So
 the suite additionally fails if any of those four names exists anywhere in
 the tree, reporting the path and nothing else.
+
+**The same goes for the story file, and `test/no-game-in-tree.test.js`
+enforces it.** Detection is by **magic bytes, not extension** — `Glul` for a
+bare Glulx image, `FORM`…`IFRS` for a Blorb — because a rule keyed to
+`*.gblorb` is beaten by renaming the file to `notes.dat`, which is exactly what
+an agent in a hurry does. Exceptions are by **content hash**, listed in
+`test/known-story-files.json`, so a commercial game cannot get in under a
+borrowed name like `windowtest.ulx`. Plotkin's conformance shelf is allowed
+because it has to live here to be useful; anything else that really is a story
+file fails, and the failure reports path, size and hash — never a byte of
+content. *(Known gap, said plainly: Z-machine files have no magic number, so
+only `.gitignore` covers those.)*
+
+## Nothing a game needs may live in the tree
+
+**Playing a particular commercial game must never require adding anything
+un-checked-in to this repository** — the owner's rule, and the one that
+governs where every writable path goes. Working directories that are designed
+to live in-tree, `node_modules/` and the like, are the exception; a story
+file, a save, a snapshot, a transcript and a per-game config are not.
+
+**The reason, in the owner's words: *"I don't ever want a blind tar of the
+directory to pick up files it shouldn't."*** That is why absence beats
+ignoring, and it is worth seeing how completely it generalises. `.gitignore`
+is a **git**-specific mechanism, and not one of the ways a directory actually
+gets copied consults it: `tar`, `zip`, `rsync`, a backup sweep, `npm pack`, a
+Docker `COPY`, a drag onto a USB stick, an agent told to attach the project to
+a bug report. **The tree is what gets copied.** An ignore rule protects the
+commit and nothing else, so for anything that must not leave this machine,
+being ignored is worth approximately nothing.
+
+Today this holds for a reason nobody designed: **nothing here writes to disk
+at all.** `Session.transcript()` returns a string, snapshots are held in
+memory, and the vendored Dialog is the browser backend, so an in-game save
+goes to the shim's in-memory `localStorage`. The `saves/`, `snapshots/`,
+`transcripts/`, `*.glkdata`, `*.glksave` and `autosave.*` lines in
+`.gitignore` are anticipatory, and under this rule they describe a design we
+do not want rather than one we have.
+
+**So when persistence arrives, it arrives with an explicit out-of-tree root.**
+Not a default that happens to land in the working directory, which is the
+repository root whenever anyone runs `npm` anything. The checkable form is a
+test that lists the tree before and after a session that saves, and fails if
+one file appeared.
 
 **Using this with a commercial game means owning that game.**
 

@@ -1,0 +1,248 @@
+{
+  "_comment": [
+    "SHA-256 of every story file allowed to exist in this tree.",
+    "All of these are Andrew Plotkin's Glulx conformance programs, from",
+    "https://eblong.com/zarf/glulx/ , downloaded 2026-12-15. They are test",
+    "programs, not games anyone plays, and they are gitignored like any other",
+    "story file -- this list is what lets test/no-game-in-tree.test.js tell them",
+    "apart from a commercial game someone dropped in.",
+    "Advent.ulx is Colossal Cave, Plotkin's Glulx port, distributed freely",
+    "from the same shelf.",
+    "To add one: download it, confirm it came from that shelf, and put its",
+    "hash here with a note. The speed bump is the point."
+  ],
+  "allowed": {
+    "264236f2c3504eb2f326ab560aef435902d357c1ef848127b6ea0329c10387f8": {
+      "kind": "glulx",
+      "bytes": 167424,
+      "seen_as": [
+        "fixtures/Advent.ulx"
+      ]
+    },
+    "aa2621d035bf843be8c6bf557182c252c8b83842463c36842d19f7278ce6b829": {
+      "kind": "glulx",
+      "bytes": 128256,
+      "seen_as": [
+        "fixtures/accelfunctest.ulx"
+      ]
+    },
+    "1af75fdff4c69b4bc3e8548d743a33270e5ce7225828436b9f4f8777662550c9": {
+      "kind": "glulx",
+      "bytes": 9216,
+      "seen_as": [
+        "fixtures/arraylimittest.ulx"
+      ]
+    },
+    "5ccb43f99a6a361b525513448f9bf84fce21d65ee5408c66e8d6bc4b73986f4c": {
+      "kind": "blorb",
+      "bytes": 135850,
+      "seen_as": [
+        "fixtures/autosavetest.gblorb"
+      ]
+    },
+    "ee69f400bc4f63562382023670c94353b730c2b9911c713692fdfe6fde48821f": {
+      "kind": "glulx",
+      "bytes": 20736,
+      "seen_as": [
+        "fixtures/chinesedicttest.ulx"
+      ]
+    },
+    "b32ec0803c60a31de07c4c23c00bb5d4f8dbe258956392813b8af0847d71a0b5": {
+      "kind": "glulx",
+      "bytes": 124160,
+      "seen_as": [
+        "fixtures/datetimetest.ulx"
+      ]
+    },
+    "438d5f5de568263f73bd9108084b9f328c10ee479580b94c97065ffe9bbe9815": {
+      "kind": "glulx",
+      "bytes": 7680,
+      "seen_as": [
+        "fixtures/dictflagtest.ulx"
+      ]
+    },
+    "8ecf1f90e937a1e41947c13a17abf21c14e7fd9a6c0514770529c997eac1710c": {
+      "kind": "glulx",
+      "bytes": 6656,
+      "seen_as": [
+        "fixtures/discardundotest.ulx"
+      ]
+    },
+    "b9176f25fffc8368f38e613f0ed430a03aae70f2c26db87f4f1cf87dcd391b1d": {
+      "kind": "glulx",
+      "bytes": 11008,
+      "seen_as": [
+        "fixtures/doubleconsttest.ulx"
+      ]
+    },
+    "a110024a7a6ad69f9fc4a1b9fbeb049d325775f54134813742508bf0ae00bb59": {
+      "kind": "glulx",
+      "bytes": 13568,
+      "seen_as": [
+        "fixtures/extbinaryfile.ulx"
+      ]
+    },
+    "a215faad4557b3c8cba366c487a33934ec915cadbd074060fe89f8ae12e24f62": {
+      "kind": "glulx",
+      "bytes": 17664,
+      "seen_as": [
+        "fixtures/externalfile.ulx"
+      ]
+    },
+    "5aba13d567c176651264e0be6a4206b69a42218a25ce17e22dbe12a8f0ad012e": {
+      "kind": "glulx",
+      "bytes": 8448,
+      "seen_as": [
+        "fixtures/floatconsttest.ulx"
+      ]
+    },
+    "b7608abb66456203a74d8109036f283ee91415bf27c56928bf9737422afc0b6a": {
+      "kind": "glulx",
+      "bytes": 125952,
+      "seen_as": [
+        "fixtures/floatparsetest.ulx"
+      ]
+    },
+    "b732127fee4cb266a5330981c1111fdfaba237134525754e063e6dc5f449b348": {
+      "kind": "glulx",
+      "bytes": 231680,
+      "seen_as": [
+        "fixtures/glulxercise.ulx",
+        "vendor/quixe/stories/glulxercise.ulx"
+      ]
+    },
+    "7c0f47aa7964fe24a1f43574a1aae80212a968597f40c919f34ead8064923d24": {
+      "kind": "blorb",
+      "bytes": 152500,
+      "seen_as": [
+        "fixtures/graphwintest.gblorb"
+      ]
+    },
+    "06e15822425cfa607a1dd611298a532ef669939fe2926973808b616075876cad": {
+      "kind": "blorb",
+      "bytes": 150708,
+      "seen_as": [
+        "fixtures/imagetest.gblorb"
+      ]
+    },
+    "6887900f0c96a1b63feb2bdae13a6dd302efc30743b69282f62cccd01b61eca6": {
+      "kind": "glulx",
+      "bytes": 119040,
+      "seen_as": [
+        "fixtures/inputeventtest.ulx"
+      ]
+    },
+    "1fe2d4c126dd883abfc0f19c41676d34973f424c58f00b4ab5a0ee24c348552c": {
+      "kind": "glulx",
+      "bytes": 10240,
+      "seen_as": [
+        "fixtures/inputfeaturetest.ulx"
+      ]
+    },
+    "efb6acbbaea4731d5f1930967b6b84575f0234b7accf6092bb24daa0704a4945": {
+      "kind": "glulx",
+      "bytes": 114944,
+      "seen_as": [
+        "fixtures/memcopytest.ulx"
+      ]
+    },
+    "cd78c3a05d334b573ed3d385aa3bf2f61b49da5099c3433d6ac6be478f23d68b": {
+      "kind": "glulx",
+      "bytes": 114432,
+      "seen_as": [
+        "fixtures/memheaptest.ulx"
+      ]
+    },
+    "85a93b8bc1d8ca461757cf50de6f27c8b638a6e2472c97b0fd2241e7506a787b": {
+      "kind": "glulx",
+      "bytes": 121856,
+      "seen_as": [
+        "fixtures/memstreamtest.ulx"
+      ]
+    },
+    "5d7cb773dce372f1555f73af3166f1501a51c22e149152f5dae35f30c9cd0986": {
+      "kind": "glulx",
+      "bytes": 7936,
+      "seen_as": [
+        "fixtures/randomgen.ulx"
+      ]
+    },
+    "bae278ba83e6e588908c0567df390ae4708088f0bfe9ce1aa85b5992ba453a1e": {
+      "kind": "glulx",
+      "bytes": 7936,
+      "seen_as": [
+        "fixtures/resizememstreamtest.ulx"
+      ]
+    },
+    "1d7c77d830913447e08594670c2d8ee03df75517bf46a5d2b70607422777837f": {
+      "kind": "blorb",
+      "bytes": 18884,
+      "seen_as": [
+        "fixtures/resstreamtest.gblorb"
+      ]
+    },
+    "d188929a7de0af81da3fbf6787f1a85f2933ab371a717c7bbb0c2ce70ffcc6f7": {
+      "kind": "glulx",
+      "bytes": 132608,
+      "seen_as": [
+        "fixtures/sensory.ulx"
+      ]
+    },
+    "b87a3c848b4cdb92d531f1843d784ff89bfee449321e02c870c6562e45fb1007": {
+      "kind": "blorb",
+      "bytes": 115264,
+      "seen_as": [
+        "fixtures/startsavetest-empty.gblorb"
+      ]
+    },
+    "bde8629317101fb685a86045b4ee5a2b6ee9eb443fc36a02d4a07a881ce7ac91": {
+      "kind": "blorb",
+      "bytes": 115818,
+      "seen_as": [
+        "fixtures/startsavetest.gblorb"
+      ]
+    },
+    "23b2acb6ba725236b9db010342f607a41e9fc5e44758a7360b12d102418b0e6d": {
+      "kind": "glulx",
+      "bytes": 129024,
+      "seen_as": [
+        "fixtures/twocol.ulx"
+      ]
+    },
+    "e4b2da7fe1a894913421ba87cf26551f18fa158294df2333bbb79bc39b2f219c": {
+      "kind": "glulx",
+      "bytes": 18432,
+      "seen_as": [
+        "fixtures/unicasetest.ulx"
+      ]
+    },
+    "ff57ddb9bacfc2ecff22257b4ddc77f08e85e644d7174e6bb83008a7e95bd210": {
+      "kind": "glulx",
+      "bytes": 116224,
+      "seen_as": [
+        "fixtures/unicodetest.ulx"
+      ]
+    },
+    "3162dfcaf9f5d96be94122873fc29ab7ba3125d26a7feec4a85fb369e7cd1001": {
+      "kind": "glulx",
+      "bytes": 9472,
+      "seen_as": [
+        "fixtures/unidicttest.ulx"
+      ]
+    },
+    "87d1ca3231f55373206ff2a9169db57002915dc1454ac1e343dcc001549eb2a0": {
+      "kind": "glulx",
+      "bytes": 9216,
+      "seen_as": [
+        "fixtures/unisourcetest.ulx"
+      ]
+    },
+    "91d47b8766243f03faaefb0ab61dfa6caa70902c655c860b09470f0945bcf3c5": {
+      "kind": "glulx",
+      "bytes": 17152,
+      "seen_as": [
+        "fixtures/windowtest.ulx"
+      ]
+    }
+  }
+}
