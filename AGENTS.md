@@ -33,14 +33,14 @@ building the tool has already spent what the tool was for.
 6. **If you already opened one of those files, say so** — *Do not spoil the
    game you are building the tool for* says how, and it is not a disaster.
 
-## Status, as of 2026-12-15
+## Status, as of 2026-12-16
 
 The one place to look for what exists, and the one place to update.
 
 | | |
 | --- | --- |
 | **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`. Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
-| **Not written yet** | **the MCP surface** — the name says "over MCP" and the server is the next piece of work; **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
+| **Not written yet** | **the MCP surface** — the name says "over MCP" and the server is the next piece of work; its intended contract is written down under *The MCP surface, as planned*, which describes nothing that exists. **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
 | **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact |
 | **Unbuilt, not merely untested** | **persistence of any kind.** The vendored `dialog.js` is the *browser* backend: it keeps saves in `localStorage`, and `src/shim.js` provides that in memory, so an in-game save lives until the process exits and no further. `Dialog.streaming` is false. Filesystem saves would mean `electrofs.js` or a backend of our own, and save interchange with a live Lectrote waits on that |
 
@@ -234,9 +234,55 @@ here should.** Keeping two answers to that question in one document is how
 this section came to describe directories the tree did not have — and
 `test/agents-md.test.js` now fails if `adapters/` appears while Status still
 calls it unwritten, because a claim nobody can check is the one that rots.
-When the MCP server lands, its transport and the names of its tools and
-resources belong in this file too, so that a client contract is never
-something an agent has to infer from the code.
+The client contract belongs in this file rather than in the code, and it is
+written **before** the server rather than after: *The MCP surface, as planned*,
+below. A contract written first can be argued with; one written afterwards
+only describes whatever got built.
+
+## The MCP surface, as planned
+
+**Nothing in this section exists yet.** Status, above, is the only place that
+answers what does; this is the contract being built toward, written down
+first so that it is a thing to argue with rather than something inferred from
+whatever the code turns out to do.
+
+**Transport: hand-rolled JSON-RPC 2.0 over stdio. No SDK.** Pen's lean,
+Danielle's agreement on 2026-12-15 — *"I agree with you on hand-rolled. No
+need to give ourselves a moving surface."* **Agreed rather than ruled**, so
+it is open to being revisited on evidence; what it is not is an oversight.
+The reasoning: the wire format is small, stable and specified, the server
+does one thing, and an SDK would add a dependency whose releases we would
+then be tracking for a protocol that is not going to move under us. The cost
+is ours to pay in framing and error codes, once.
+
+**The tools, and what each is for.** The nouns come from how a person plays,
+not from how the interpreter works.
+
+| tool | what it does |
+| --- | --- |
+| `play` | send a line of input, get the turn back: the text, the turn number, whether a snapshot was kept |
+| `go_to` | a targeted move, delivered as an external event rather than typed input, with the gate the UI applies reimplemented here — a client must not be able to walk somewhere the game would not let a player walk |
+| `undo_to` | go back to a turn. This is a **restore**, and it replaces the worker process; it answers with the turn reached and whether that was exact |
+| `journal` | the kept notes, as the game's own journal presents them |
+| `transcript` | the turns so far, for reading rather than for replay |
+
+**`map` is deliberately later.** It needs `adapters/`, layer 2 — whether that
+exists is Status's question and not this section's — and a map built from
+`src/` alone would be the game-specific logic leaking into layer 1 that the
+Layout section warns about.
+
+**One game, one child process, and the parent counts the turns.** `src/game.js`
+owns the history, the snapshots and the transcript; `src/worker.js` plays.
+The server is a third thing above `Game` and should hold no game state of its
+own — if it starts to, that state belongs in `Game`. **A worker renumbers from
+zero every time it is replaced**, which is why turn numbers in the protocol
+are the parent's and never the worker's.
+
+**Still undecided, and marked so nobody reads silence as a decision:** whether
+one server process may host more than one game at a time and how a client
+would name them; whether `transcript` paginates; and what happens to snapshots
+taken after a point the game has since been restored to, which today are
+simply kept.
 
 ## Getting set up
 
