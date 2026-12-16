@@ -79,11 +79,12 @@ file's contents in without anyone deciding to open anything. So, concretely:
   `vendor/quixe/stories/glulxercise.ulx` — Plotkin's conformance program, not
   a game anyone plays. Said after looking, because the first version of this
   line claimed the submodule held no story at all.
-- **`fixtures/` at the root holds conformance programs and nothing else**, and
-  that is now enforced rather than hoped for: see *Nothing a game needs may
-  live in the tree*. It is still the place where a story file would arrive if
-  one ever did, so it is worth recognising by name. **`test/fixtures/` is a
-  different directory entirely** — the invented world, no story file in it.
+- **`fixtures/` at the root is where story files land** — *Getting set up*
+  tells you to download conformance programs into it — **and conformance
+  programs are the only ones allowed there**, or anywhere else in the tree.
+  That is enforced now rather than hoped for: see *Nothing a game needs may
+  live in the tree*. **`test/fixtures/` is a different directory entirely** —
+  the invented world, and no story file in it.
 - **A delegate's scope is your scope.** Handing a subagent a wide root, or a
   search tool that defaults to the home directory, is the same act as doing it
   yourself with extra steps.
@@ -141,8 +142,13 @@ The same rule binds the code:
 
 Story files and a publisher's UI data belong to their publisher. `firsthand`
 ships the code that *finds* them in the player's own installation and reads
-them at runtime. It never carries them. `.gitignore` enforces this; do not
-weaken it, and `test/gitignore.test.js` checks it both ways.
+them at runtime. It never carries them. **Using this with a commercial game
+means owning that game.**
+
+`.gitignore` is the first line and the weakest one — it stops a commit and
+nothing else, for the reason set out under *Nothing a game needs may live in
+the tree*. Do not weaken it; `test/gitignore.test.js` checks it both ways. The
+rules that actually bind are the two tree checks below.
 
 **But an ignored file is not an absent file.** A real `gamedefs.js` copied
 into `fixtures/` can no longer be committed — and still sits in the working
@@ -194,8 +200,6 @@ Not a default that happens to land in the working directory, which is the
 repository root whenever anyone runs `npm` anything. The checkable form is a
 test that lists the tree before and after a session that saves, and fails if
 one file appeared.
-
-**Using this with a commercial game means owning that game.**
 
 ## Layout
 
