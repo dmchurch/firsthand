@@ -159,8 +159,18 @@ export class Session {
      *   an empty one -- that needs a game's own notion of state -- so the
      *   default keeps everything and an adapter narrows it.
      * @param {number} [opts.keep]  snapshot retention limit.
+     * @param {unknown} [opts.restoreFrom]  a snapshot from a previous session
+     *   to resume from. The interpreter asks for one during setup, so this is
+     *   the only moment it can be supplied -- and since a process hosts one
+     *   VM, resuming is always a new process. That is what makes "undo to turn
+     *   143" a restore rather than a rewind.
+     * @param {string} [opts.expectSignature]  refuse to start unless the
+     *   story's signature matches. A snapshot is only meaningful against the
+     *   exact build it came from.
      */
-    static async start({ story, bytes, quixe, worthKeeping, keep } = {}) {
+    static async start({
+        story, bytes, quixe, worthKeeping, keep, restoreFrom, expectSignature,
+    } = {}) {
         if (live) {
             throw new Error(
                 'a Session is already running in this process, and the ' +
@@ -183,12 +193,30 @@ export class Session {
         // that gives us a complete VM state per turn for free: no file, and
         // no game turn spent on it. Everything else passes through, so an
         // in-game `save` still writes a real, portable file.
+        // Set before load_run, because the interpreter asks for an autosave
+        // during setup and never again.
+        session.restoreFrom = restoreFrom ?? null;
+
         const dialog = captureAutosave(parts.Dialog, {
             onWrite: (signature, snapshot) => {
                 session.signature = signature;
                 session.pendingSnapshot = snapshot;
             },
-            onRead: () => session.restoreFrom ?? null,
+            // The interpreter hands us the story's signature here, during
+            // setup, which is the only moment early enough to refuse. A
+            // snapshot is meaningful only against the build it came from, and
+            // a game's own interface data is keyed to one build too -- every
+            // room address changes when the game updates. Loud beats subtly
+            // wrong, so this throws rather than quietly starting fresh.
+            onRead: (signature) => {
+                session.signature = signature;
+                if (expectSignature && signature !== expectSignature) {
+                    throw new Error(
+                        'story signature does not match the one this snapshot '
+                        + 'was taken from; the game build has changed');
+                }
+                return session.restoreFrom ?? null;
+            },
         });
         glkote.dialog = dialog;
 

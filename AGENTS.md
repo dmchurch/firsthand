@@ -335,6 +335,14 @@ time.
 - **Autosave fires only when the VM resumes from a real input event** — line,
   char, mouse or hyperlink. The opening turn has none, legitimately: going
   back to the start is a restart, not a restore.
+- **After a restore, the first "turn" is a redraw, not a turn.** The
+  interpreter replays the restored window buffer, so that turn's markdown is
+  the whole scrollback up to the snapshot — banner included. Appending it to a
+  transcript duplicates everything before the restore point. This also makes
+  "did the restore take?" harder to test than it looks: the banner's presence
+  proves nothing, and the discriminator has to be output the snapshot's own
+  history produced. `spike/restore.js` has the demonstration, including the
+  first version of the check, which was wrong.
 - **Content runs usually arrive flattened** as `style, text, style, text` —
   but a run carrying a hyperlink arrives as an object, `{style, text,
   hyperlink}` (`glkapi.js`). Handle both; `src/render.js` does. An update
