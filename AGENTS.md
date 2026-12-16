@@ -39,7 +39,7 @@ The one place to look for what exists, and the one place to update.
 
 | | |
 | --- | --- |
-| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`. Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
+| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`, `src/rpc.js` (JSON-RPC framing and dispatch only — no MCP method is implemented yet). Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
 | **Not written yet** | **the MCP surface** — the name says "over MCP" and the server is the next piece of work; its intended contract is written down under *The MCP surface, as planned*, which describes nothing that exists. **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
 | **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact |
 | **Unbuilt, not merely untested** | **persistence of any kind.** The vendored `dialog.js` is the *browser* backend: it keeps saves in `localStorage`, and `src/shim.js` provides that in memory, so an in-game save lives until the process exits and no further. `Dialog.streaming` is false. Filesystem saves would mean `electrofs.js` or a backend of our own, and save interchange with a live Lectrote waits on that |
@@ -241,10 +241,11 @@ only describes whatever got built.
 
 ## The MCP surface, as planned
 
-**Nothing in this section exists yet.** Status, above, is the only place that
-answers what does; this is the contract being built toward, written down
-first so that it is a thing to argue with rather than something inferred from
-whatever the code turns out to do.
+**No MCP method described here is implemented.** The framing layer underneath
+them is; Status, above, is the only place that answers what exists, and this
+section should never be read as a second answer. What follows is the contract
+being built toward, written down first so that it is a thing to argue with
+rather than something inferred from whatever the code turns out to do.
 
 **Transport: hand-rolled JSON-RPC 2.0 over stdio. No SDK.** Pen's lean,
 Danielle's agreement on 2026-12-15 — *"I agree with you on hand-rolled. No
@@ -252,8 +253,41 @@ need to give ourselves a moving surface."* **Agreed rather than ruled**, so
 it is open to being revisited on evidence; what it is not is an oversight.
 The reasoning: the wire format is small, stable and specified, the server
 does one thing, and an SDK would add a dependency whose releases we would
-then be tracking for a protocol that is not going to move under us. The cost
-is ours to pay in framing and error codes, once.
+then be tracking. The cost is ours to pay in framing and error codes, once.
+`src/rpc.js` is that layer and knows nothing about MCP or games.
+
+**The target revision is `2026-07-28`, and it is not the protocol you
+remember.** Read off the specification on 2026-12-16, because a model's
+recollection of this is worth nothing — the revision postdates the training
+cutoff of the model that wrote this line, which from memory would have built
+the 2025-era shape and been wrong in the first handshake.
+
+- **There is no `initialize` handshake.** That is the *legacy* era, 2025-11-25
+  and earlier. A **modern** server is stateless and carries version, identity
+  and capabilities as per-request metadata.
+- **Every request carries `_meta["io.modelcontextprotocol/protocolVersion"]`**,
+  alongside optional `io.modelcontextprotocol/clientInfo` and
+  `io.modelcontextprotocol/clientCapabilities`.
+- **Servers MUST implement `server/discover`**, answering with
+  `supportedVersions`, `capabilities`, and `serverInfo` under the result's own
+  `_meta`. On stdio it is also how a dual-era client tells which era we are.
+- **A version we do not support is `-32022`**, with `data.supported` and
+  `data.requested`, and the client retries. **Not** a fallback to `initialize`.
+- **Every result carries `resultType`** — `"complete"`, or `"input_required"`
+  for the multi-round-trip form, which we do not need.
+- **One JSON message per line, with no embedded newlines, and no batching.**
+  Batching was in the 2025-03-26 revision and is not in this one, so an array
+  is not a message; `src/rpc.js` refuses one rather than half-handling it.
+- **stdout carries protocol and nothing else.** Logging goes to stderr, which
+  the spec allows and tells clients not to read as failure. Exit when stdin
+  reaches end-of-file; that is the portable shutdown signal.
+- **Cancellation is `notifications/cancelled`**, referencing the request id.
+
+**An error must carry no game content.** `src/rpc.js` turns any throw that is
+not a deliberate `RpcError` into `-32603` with a fixed message and no `data`,
+dropping the thrown message, because an exception built by interpolating state
+is how a room name or a recipe key reaches a client's log. A test asserts the
+thrown value does not appear anywhere in the response.
 
 **The tools, and what each is for.** The nouns come from how a person plays,
 not from how the interpreter works.
@@ -273,16 +307,31 @@ Layout section warns about.
 
 **One game, one child process, and the parent counts the turns.** `src/game.js`
 owns the history, the snapshots and the transcript; `src/worker.js` plays.
-The server is a third thing above `Game` and should hold no game state of its
-own — if it starts to, that state belongs in `Game`. **A worker renumbers from
+The server is a third thing above `Game`. It will have to hold a reference to
+one — how many, and under what name, is the open question below — but it
+should hold no game state **of its own**: no turn count, no copy of the
+history, no cached transcript. If it starts to, that state belongs in `Game`,
+where an adapter can reach it. **A worker renumbers from
 zero every time it is replaced**, which is why turn numbers in the protocol
 are the parent's and never the worker's.
 
-**Still undecided, and marked so nobody reads silence as a decision:** whether
-one server process may host more than one game at a time and how a client
-would name them; whether `transcript` paginates; and what happens to snapshots
-taken after a point the game has since been restored to, which today are
-simply kept.
+**The open question is statelessness, and it is the real design problem.** A
+modern MCP server is stateless by construction: the spec says in-flight
+requests are simply lost if the process dies and the client retries them
+against a fresh one, and the tool set must not vary as a side effect of other
+requests. **A game in progress is the most stateful thing imaginable** — a
+turn number only means something relative to a history, and `undo_to` is
+defined in terms of one. The two do not obviously fit, and pretending they do
+by hiding a single implicit game inside the server is the shape most likely to
+be wrong later. Candidate answers, none chosen: a game id minted by a `start`
+tool and passed on every later call; the story path as the identity, so the
+same game resumes; or accepting that the server owns exactly one game for its
+lifetime and saying so in `server/discover`'s `instructions`.
+
+**Also undecided, and marked so nobody reads silence as a decision:** whether
+`transcript` paginates (the spec's cursor form is there if it should); and what
+happens to snapshots taken after a point the game has since been restored to,
+which today are simply kept.
 
 ## Getting set up
 
@@ -359,6 +408,12 @@ time.
   counterintuitive split that hides `gi_load.js` under `quixe/`. A bare `.ulx`
   never needs any of this, which is why only the conformance shelf caught it;
   `test/blorb.test.js` now covers it.
+- **The MCP revision in your head is probably the wrong one.** On 2026-12-16
+  the planned surface was written from a model's recollection and said
+  `initialize`; the live specification's current revision, `2026-07-28`, has no
+  handshake at all and is a different protocol era. The cost of checking was
+  four page reads. **Treat every protocol fact here as needing a source**, and
+  if the revision has moved again, this section is what went stale.
 - **`vendor/package.json` declares `"type": "commonjs"` on purpose.** The
   vendored scripts are browser scripts with a `try { exports.X = X } catch {}`
   escape hatch. Under this package's `"type": "module"` that hatch fails
