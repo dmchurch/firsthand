@@ -41,7 +41,7 @@ The one place to look for what exists, and the one place to update.
 | --- | --- |
 | **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`, `src/rpc.js` (JSON-RPC framing and dispatch only — no MCP method is implemented yet). Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
 | **Not written yet** | **the MCP surface** and **the runner** — the two programs *The MCP surface, as planned* and *The runner* describe. Those sections are a contract, not a report: of what they cover, only `src/rpc.js` exists. **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
-| **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact. **`SnapshotStore` still has a retention limit (`keep`) that drops the oldest snapshots, which the thread design below forbids; nothing has branched yet, so nothing is wrong yet** |
+| **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact. **`SnapshotStore`'s retention limit (`keep`, default `Infinity`) stays, but its `#prune()` drops oldest-first by turn number, which is not yet the thread-aware definition of "first" that *Threads* below requires** |
 | **Unbuilt, not merely untested** | **persistence of any kind.** The vendored `dialog.js` is the *browser* backend: it keeps saves in `localStorage`, and `src/shim.js` provides that in memory, so an in-game save lives until the process exits and no further. `Dialog.streaming` is false. Filesystem saves would mean `electrofs.js` or a backend of our own, and save interchange with a live Lectrote waits on that |
 
 ## Do not spoil the game you are building the tool for
@@ -449,12 +449,18 @@ renumbers from zero every time it is replaced.
 **Best-effort and eventually consistent** (the owner's ruling). A turn only has
 to reach memory before it is returned to the agent; getting it to disk is the
 runner's business, at whatever moment suits — immediately, the next idle point,
-or later. Three things follow:
+or later. Four things follow:
 
-- **It is the latest *snapshot*, not the latest turn.** A turn judged not worth
-  keeping has none, so the recovery point may be older than the last thing the
-  agent saw. **The file records which turn number it holds**, which is what lets
-  a resume say truthfully where it landed.
+- **The command log is what recovery actually needs**, not a snapshot — see
+  *Threads*, below, for why: a deterministic game rebuilds from its inputs, so
+  the log is the artifact a game cannot be reconstructed without. It is bytes
+  rather than hundreds of kilobytes, which is what makes writing it often
+  affordable.
+- **A snapshot beside it is an optimisation**, turning recovery from a replay
+  into a load. When one is written it is **the latest *snapshot*, not the
+  latest turn** — a turn judged not worth keeping has none — so **the file
+  records which turn it holds**, which is what lets a resume say truthfully
+  where it landed.
 - **The write is atomic** — temp file, then rename. Eventual is fine;
   half-written is not, and a crash mid-write is exactly when it is read.
 - **TTL expiry is the guaranteed flush point**, so the normal path always ends
@@ -469,16 +475,58 @@ watching" question** — a stopped game is not a paused clock, it is a restore,
 which the game already understands.
 
 **Picking a game back up is a round-trip, not a surprise.** When a call arrives
-for a game the runner no longer has running, it loads that game's most recent
-snapshot and answers with the multi-round-trip form: *this game was picked up
-from where it dropped, this is the turn it is at, please try again.* The client
-retries with a different JSON-RPC id, as the spec requires.
+for a game the runner no longer has running, it brings that game back — from
+its most recent surviving snapshot where there is one, and otherwise by
+replaying its command log — and answers with the multi-round-trip form: *this
+game was picked up from where it dropped, this is the turn it is at, please try
+again.* The client retries with a different JSON-RPC id, as the spec requires.
+**A replay can take a while**, which is the other reason that answer is a
+round-trip rather than a silent wait.
 
 ### Threads: how a game that has been rewound addresses itself
 
-**Every qualifying snapshot is recorded and none is dropped** (the owner's,
-2026-12-16). Retention by count is gone, and not merely as surplus: dropping a
-node in a branching history orphans everything under it.
+**Every qualifying snapshot is recorded. That does not mean every one is
+kept** (the owner's, 2026-12-16, correcting an earlier line here that said
+"and none is dropped" — recording and retention are separate questions and
+only the first was ever ruled on). A retention limit stays, with a sharper
+definition of what it may take.
+
+**Why pruning is safe at all: interactive fiction is unusually reproducible.**
+For the great majority of games every command's result is deterministic, so **a
+game state can be faithfully recorded as a sequence of commands** — snapshots
+are fast access to a state, not the only route to one, and a state can be
+rebuilt from nothing but its command list. So a pruned snapshot costs **time**,
+not reachability. *(An earlier version of this section argued that pruning a
+branch point orphans its descendants irrecoverably. That was wrong, and wrong
+in the expensive direction: it would have justified unbounded growth on a
+correctness argument that does not hold.)*
+
+**"Oldest-after-first" works once "first" is defined properly.** First means
+**the state before this thread's first non-shared command** — the state it
+diverged *from*. Then pruning may remove any snapshot except one that starts a
+thread, and the consequence is the good one: **past a certain point a game's
+snapshot tree stops growing with the number of turns and grows with the number
+of alternative decisions the agent has made.** A long, linear playthrough
+levels off; a session that keeps going back to try things pays for exactly
+that.
+
+**And the choice points are prunable too, on a second dial**, since a state is
+reproducible from nothing. So: one limit on how many ordinary snapshots to keep
+along a thread, and a separate one on how many thread-starting snapshots to
+keep. Losing the latter costs a longer replay, nothing more.
+
+**This shares its precondition with the divergence rule**, and that is worth
+seeing as one property rather than two. Replay-from-commands is faithful only
+where the game is deterministic — the same confounders that force a new thread
+id also break reproducibility: a Glk timer, an unseeded random. So "is this
+game replay-safe" is a fact about the game that gates both rules, not a special
+case belonging to either.
+
+**Which makes the command log the durable artifact and snapshots a cache.**
+The list of inputs — typed lines and external events both, since `go_to` is an
+event — is what a game cannot be rebuilt without, and it is bytes rather than
+hundreds of kilobytes. **That is what crash recovery actually needs to write
+atomically**, and it is far cheaper to write often than a snapshot is.
 
 **A turn is addressed by a thread and a number.** The **thread id is
 non-numeric and random**; the **turn number is monotonic and continuous**,
@@ -533,9 +581,17 @@ state cannot be compared, divergence would have to be assumed unless the
 command matched *and* the game used no confounding feature — a Glk timer, an
 unseeded random. That branch is dead as long as snapshots are comparable.
 
-**Delta compression is now the answer to growth rather than a nicety.** `ram` is
-the bulk of a snapshot and barely changes between turns, and the thread's
-parent edge is exactly the edge a delta would be stored along.
+**Delta compression is a good fit and no longer urgent.** `ram` is the bulk of a
+snapshot and barely changes between turns, and the thread's parent edge is
+exactly the edge a delta would be stored along — but with growth tracking
+*decisions* rather than turns, and pruning allowed down to the choice points,
+the pressure that would have made it necessary is gone. Measured sizes, for
+whoever revisits this: JSON is about **2.7× the game's RAM**, one `ram` entry
+per byte — `glulxercise`, 17,664 bytes of RAM, gives 47,011 chars;
+`autosavetest`, 22,272, gives 61,089. The conformance shelf runs up to
+`Advent`'s 51,200 bytes, so about 138 KB a snapshot. **No figure is recorded
+for a large commercial game**, and the expectation of a few hundred KB to low
+megabytes of RAM is an expectation and not a measurement.
 
 *(`transcript`'s pagination was settled the same day — by line-number range,
 defaulting to the most recent play — and so was whether per-game pipes bypass
