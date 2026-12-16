@@ -451,13 +451,14 @@ to reach memory before it is returned to the agent; getting it to disk is the
 runner's business, at whatever moment suits — immediately, the next idle point,
 or later. Four things follow:
 
-- **The command log is what recovery actually needs**, not a snapshot — see
-  *Threads*, below, for why: a deterministic game rebuilds from its inputs, so
-  the log is the artifact a game cannot be reconstructed without. It is bytes
-  rather than hundreds of kilobytes, which is what makes writing it often
-  affordable.
-- **A snapshot beside it is an optimisation**, turning recovery from a replay
-  into a load. When one is written it is **the latest *snapshot*, not the
+- **Which artifact recovery leans on depends on the game** — see *Threads*,
+  below. For a **replay-safe** game the **command log** is the thing it cannot
+  be rebuilt without, and the log is bytes rather than hundreds of kilobytes,
+  so it can be written often. For a game that is **not** replay-safe the
+  **snapshot is the record**, and nothing cheaper will do.
+- **So write both, and let the cheap one be frequent.** A snapshot beside a log
+  turns a replay into a load; a log beside a snapshot narrows how much a crash
+  can cost. When a snapshot is written it is **the latest *snapshot*, not the
   latest turn** — a turn judged not worth keeping has none — so **the file
   records which turn it holds**, which is what lets a resume say truthfully
   where it landed.
@@ -495,38 +496,63 @@ definition of what it may take.
 For the great majority of games every command's result is deterministic, so **a
 game state can be faithfully recorded as a sequence of commands** — snapshots
 are fast access to a state, not the only route to one, and a state can be
-rebuilt from nothing but its command list. So a pruned snapshot costs **time**,
-not reachability. *(An earlier version of this section argued that pruning a
-branch point orphans its descendants irrecoverably. That was wrong, and wrong
-in the expensive direction: it would have justified unbounded growth on a
-correctness argument that does not hold.)*
+rebuilt from nothing but its command list. So for those games a pruned snapshot
+costs **time**, not reachability.
+
+**For the minority that are not re-derivable, the snapshot is the record and
+not a cache**, and there pruning loses a state outright. *(An earlier version of
+this section argued exactly that and gave it as the reason no snapshot may ever
+be dropped. The argument was not wrong, it was **unscoped** — true for the games
+where it matters and stated as though universal, which would have bought
+unbounded growth for every game to protect a few. Keeping the scope is the
+whole correction.)*
+
+**So it is *automatic* retention that is conditional on replay-safety.** Where a
+game is deterministic, the dials below turn by themselves. Where it is not,
+**the runner does not prune unasked**, because what it would be trading away is
+not time but the state itself; a runner that cannot tell which kind of game it
+has assumes the unsafe one.
+
+**The decision is the client's, and that is the real point — not whether a
+player is human.** The runner never originates it. Asked to drop a state it
+cannot rebuild, the runner **says what is being given up** and then does it;
+what it will not do is decide on its own that the disk matters more than the
+state. Nobody has to fill a disk to satisfy a guarantee, and nothing here gets
+to make that trade on a client's behalf. This is the same division as
+everywhere else in the design: the runner is mechanism, and policy arrives from
+outside it.
 
 **"Oldest-after-first" works once "first" is defined properly.** First means
 **the state before this thread's first non-shared command** — the state it
 diverged *from*. Then pruning may remove any snapshot except one that starts a
 thread, and the consequence is the good one: **past a certain point a game's
 snapshot tree stops growing with the number of turns and grows with the number
-of alternative decisions the agent has made.** A long, linear playthrough
+of alternative decisions the player has made.** A long, linear playthrough
 levels off; a session that keeps going back to try things pays for exactly
 that.
 
-**And the choice points are prunable too, on a second dial**, since a state is
-reproducible from nothing. So: one limit on how many ordinary snapshots to keep
-along a thread, and a separate one on how many thread-starting snapshots to
-keep. Losing the latter costs a longer replay, nothing more.
+**And the choice points are prunable too, on a second dial**, since in a
+replay-safe game a state is reproducible from nothing. So: one limit on how
+many ordinary snapshots to keep along a thread, and a separate one on how many
+thread-starting snapshots to keep. Losing the latter costs a longer replay and
+nothing more — in a replay-safe game, which is the only kind either dial turns
+by itself.
 
-**This shares its precondition with the divergence rule**, and that is worth
-seeing as one property rather than two. Replay-from-commands is faithful only
-where the game is deterministic — the same confounders that force a new thread
-id also break reproducibility: a Glk timer, an unseeded random. So "is this
-game replay-safe" is a fact about the game that gates both rules, not a special
-case belonging to either.
+**One property gates three rules, and it is better held as one thing than as
+three.** *Is this game replay-safe?* — deterministic, no Glk timer, no unseeded
+random. On that single answer hang: whether a thread id may be **reused** after
+an identical replay; whether a state is **re-derivable** from its command log;
+and whether a snapshot may be **pruned without being asked**. The confounders are the same
+list every time, so the check belongs to the game and not to any of the three.
 
-**Which makes the command log the durable artifact and snapshots a cache.**
-The list of inputs — typed lines and external events both, since `go_to` is an
-event — is what a game cannot be rebuilt without, and it is bytes rather than
-hundreds of kilobytes. **That is what crash recovery actually needs to write
-atomically**, and it is far cheaper to write often than a snapshot is.
+**Where a game is replay-safe, the command log is the durable artifact and
+snapshots are a cache.** The list of inputs — typed lines and external events
+both, since `go_to` is an event — is what such a game cannot be rebuilt
+without, and it is bytes rather than hundreds of kilobytes, so crash recovery
+can afford to write it often. **Where a game is not replay-safe the snapshot is
+the record**, and then there is nothing cheaper to write and nothing safe to
+drop. The architecture is the same either way; what changes is which artifact
+is load-bearing.
 
 **A turn is addressed by a thread and a number.** The **thread id is
 non-numeric and random**; the **turn number is monotonic and continuous**,
