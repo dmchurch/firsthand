@@ -296,7 +296,18 @@ time.
   wanted. This went into `shim.js` as a comment when the shim was written, and
   the very next test file opened four sessions and hung for two minutes —
   which is why it is stated here and enforced in code, rather than left
-  somewhere a reader has to go and find.
+  somewhere a reader has to go and find. **Two test files can each start a
+  session only because `node --test` runs each file in its own process**; put
+  them in one file and the second start is refused. And **restoring a snapshot
+  needs a fresh interpreter, so it needs a fresh process** — which is why the
+  MCP server's design is a child process per game rather than a loop.
+- **A Blorb-wrapped story needs `Blorb` in `load_run`'s options.** Without it,
+  loading dies with *"no BlorbClass is available"* — `gi_load` builds a reader
+  only from its options or a `window.BlorbClass`. `gi_blorb.js` exports only
+  the class, and **it lives under `glkote/`, not `quixe/`**, the same
+  counterintuitive split that hides `gi_load.js` under `quixe/`. A bare `.ulx`
+  never needs any of this, which is why only the conformance shelf caught it;
+  `test/blorb.test.js` now covers it.
 - **`vendor/package.json` declares `"type": "commonjs"` on purpose.** The
   vendored scripts are browser scripts with a `try { exports.X = X } catch {}`
   escape hatch. Under this package's `"type": "module"` that hatch fails

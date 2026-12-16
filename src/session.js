@@ -52,12 +52,16 @@ function loadQuixe(root = DEFAULT_QUIXE) {
     const at = (...p) => require(path.join(root, ...p));
 
     const { GiDispaClass } = at('quixe', 'gi_dispa.js');
+    // gi_blorb.js lives under glkote/, not quixe/ -- the same counterintuitive
+    // split that hides gi_load.js under quixe/. It exports only a class.
+    const { BlorbClass } = at('glkote', 'gi_blorb.js');
     const parts = {
         Quixe: at('quixe', 'quixe.js').Quixe,
         Glk: at('glkote', 'glkapi.js').Glk,
         GiDispa: new GiDispaClass(),
         GiLoad: at('quixe', 'gi_load.js').GiLoad,
         Dialog: at('glkote', 'dialog.js').Dialog,
+        Blorb: new BlorbClass(),
     };
     for (const [name, value] of Object.entries(parts)) {
         if (!value) throw new Error(`quixe: ${name} failed to load from ${root}`);
@@ -130,6 +134,7 @@ class CaptureGlkOte {
             case 'Dialog': return this.dialog ?? this.parts.Dialog;
             case 'GiDispa': return this.parts.GiDispa;
             case 'GiLoad': return this.parts.GiLoad;
+            case 'Blorb': return this.parts.Blorb;
             default: return null;
         }
     }
@@ -192,6 +197,10 @@ export class Session {
             GlkOte: glkote,
             GiDispa: parts.GiDispa,
             Dialog: dialog,
+            // Without this a Blorb-wrapped story dies at load with "no
+            // BlorbClass is available". A bare .ulx never needs it, which is
+            // why only the conformance shelf caught it.
+            Blorb: parts.Blorb,
             do_vm_autosave: true,
             set_page_title: false,
             exit_warning: null,
