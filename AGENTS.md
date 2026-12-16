@@ -41,7 +41,7 @@ The one place to look for what exists, and the one place to update.
 | --- | --- |
 | **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`, `src/rpc.js` (JSON-RPC framing and dispatch only — no MCP method is implemented yet). Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
 | **Not written yet** | **the MCP surface** and **the runner** — the two programs *The MCP surface, as planned* and *The runner* describe. Those sections are a contract, not a report: of what they cover, only `src/rpc.js` exists. **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
-| **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact |
+| **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact. **`SnapshotStore` still has a retention limit (`keep`) that drops the oldest snapshots, which the thread design below forbids; nothing has branched yet, so nothing is wrong yet** |
 | **Unbuilt, not merely untested** | **persistence of any kind.** The vendored `dialog.js` is the *browser* backend: it keeps saves in `localStorage`, and `src/shim.js` provides that in memory, so an in-game save lives until the process exits and no further. `Dialog.streaming` is false. Filesystem saves would mean `electrofs.js` or a backend of our own, and save interchange with a live Lectrote waits on that |
 
 ## Do not spoil the game you are building the tool for
@@ -308,7 +308,7 @@ entirely.
 | `wait` | block until there is new text, or until a deadline. Answers the two cases that turned out to be one: a game whose output comes on a Glk timer rather than at a prompt, and a game a human is also typing into. **Backed by the tasks extension** where the client advertises it, so it can run in the background |
 | `play` | send a line of input, get the turn back: the text, the turn number, whether a snapshot was kept |
 | `go_to` | a targeted move, delivered as an external event rather than typed input, with the gate the UI applies reimplemented here — a client must not be able to walk somewhere the game would not let a player walk |
-| `undo_to` | go back to a turn. This is a **restore**, and it replaces the worker process; it answers with the turn reached and whether that was exact |
+| `undo_to` | go back to a turn. This is a **restore**, and it replaces the worker process; it answers with the thread and turn reached and whether the turn was exact. Playing on from there may mint a new thread — see *Threads*, below |
 | `journal` | the kept notes, as the game's own journal presents them |
 | `transcript` | the turns so far, for reading rather than for replay. **Paginated, by line-number range, defaulting to the most recent stretch of play** — the same view `connect` hands back, so arriving at a game and looking back through one are the same act |
 
@@ -474,9 +474,70 @@ snapshot and answers with the multi-round-trip form: *this game was picked up
 from where it dropped, this is the turn it is at, please try again.* The client
 retries with a different JSON-RPC id, as the spec requires.
 
-**Still open, and the owner's to settle:** what happens to snapshots taken
-after a point the game has since been restored to, which today are simply kept.
-*(`transcript`'s pagination was settled on 2026-12-16 — by line-number range,
+### Threads: how a game that has been rewound addresses itself
+
+**Every qualifying snapshot is recorded and none is dropped** (the owner's,
+2026-12-16). Retention by count is gone, and not merely as surplus: dropping a
+node in a branching history orphans everything under it.
+
+**A turn is addressed by a thread and a number.** The **thread id is
+non-numeric and random**; the **turn number is monotonic and continuous**,
+incrementing by one. Keeping them as two fields is the whole point — one number
+cannot be both an identity and a position without being bad at both.
+
+**A thread id is not a `game_id`**, though both are random and non-numeric. The
+`game_id` names a game to the runner, from outside; a thread names one history
+*within* that game. One game has many threads and exactly one of them live.
+
+**A thread is a path, not a diff.** Restoring to an earlier turn and then
+diverging mints a new thread id, and **every earlier turn exists under the new
+thread too**: thread B branching from A at 249 has its own 0–249, the same
+states, and its own 250 onward. Two consequences, and the second is why this
+shape was chosen over per-snapshot parent pointers:
+
+- **Within a thread, numbering is complete and monotonic**, so "the nearest
+  stored snapshot at or before turn N" stays an ordinary numeric lookup.
+- **The parent pointer belongs to the thread**, which records the thread it
+  came from and the turn it diverged at. Walking between threads is then a
+  short chain, and no individual snapshot has to know its ancestry. This is
+  git's model.
+
+**Two structures, and they do not advance together.** (a) the tree of stored
+snapshots, and (b) the live state. At the end of a stored turn they agree. A
+turn judged not worth keeping advances (b) alone, and so does a timer event —
+**so two consecutive snapshots are not two consecutive turns.** The game's own
+turn counter keeps running through a long walk that stores nothing. Restoring
+returns to an earlier part of (a) without (b) advancing; (b) moves forward
+again when the timeline diverges onto a new thread.
+
+**What counts as divergence: err on the side of caution** (the owner's rule).
+A thread id is reused only when **a restore is followed by the same command and
+the resulting state matches**. Anything else is a new thread. A false reuse
+silently merges two histories, which is unrecoverable; a false divergence costs
+a thread id, which costs nothing.
+
+**The state comparison is "every field but `glk`",** and it is cheap. Measured
+on 2026-12-16 with `spike/snapshot-shape.js`: a snapshot is `ram`
+(22,272 numbers), `endmem`, `pc`, `stack` (500), `stringtable`, `iosysmode`,
+`iosysrock`, `protectstart`, `protectend`, `accel_params`, `accel_funcnum_map`,
+and `glk`. Everything but `glk` is interpreter state; **`glk` holds the
+windows, streams and GlkOte state, which is the display and must not be
+compared** — two arrivals at the same game state have different scrollbacks.
+RAM alone is necessary and not sufficient: identical `ram` at a different `pc`
+is a different state. *(Known limit: `glk.filerefs` and `glk.streams` could in
+principle carry game-relevant state, such as a file the game has open. Both are
+empty in the measured case; revisit if that ever stops being true.)*
+
+**The fallback, which does not apply and is kept for the day it might:** where
+state cannot be compared, divergence would have to be assumed unless the
+command matched *and* the game used no confounding feature — a Glk timer, an
+unseeded random. That branch is dead as long as snapshots are comparable.
+
+**Delta compression is now the answer to growth rather than a nicety.** `ram` is
+the bulk of a snapshot and barely changes between turns, and the thread's
+parent edge is exactly the edge a delta would be stored along.
+
+*(`transcript`'s pagination was settled the same day — by line-number range,
 defaulting to the most recent play — and so was whether per-game pipes bypass
 the runner. They do not.)*
 
