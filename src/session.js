@@ -167,9 +167,15 @@ export class Session {
      * @param {string} [opts.expectSignature]  refuse to start unless the
      *   story's signature matches. A snapshot is only meaningful against the
      *   exact build it came from.
+     * @param {(turn: number, snapshot: unknown) => void} [opts.onSnapshot]
+     *   hand each snapshot straight out instead of retaining it. For a worker
+     *   process whose parent keeps the history: a snapshot runs tens of
+     *   kilobytes, so storing them in both places is a waste that grows with
+     *   every turn.
      */
     static async start({
         story, bytes, quixe, worthKeeping, keep, restoreFrom, expectSignature,
+        onSnapshot,
     } = {}) {
         if (live) {
             throw new Error(
@@ -185,6 +191,7 @@ export class Session {
         const session = new Session(glkote, {
             story: story ?? null,
             worthKeeping: worthKeeping ?? (() => true),
+            onSnapshot: onSnapshot ?? null,
         });
         session.snapshots = new SnapshotStore({ keep });
 
@@ -281,9 +288,15 @@ export class Session {
         this.#turns.push(turn);
 
         if (this.pendingSnapshot !== undefined && this.pendingSnapshot !== null) {
-            const keepIt = this.#meta.worthKeeping(turn, previous);
-            turn.snapshot = this.snapshots.record(
-                turn.number, this.pendingSnapshot, keepIt);
+            if (this.#meta.onSnapshot) {
+                // Hand it out and keep nothing: the caller owns the history.
+                this.#meta.onSnapshot(turn.number, this.pendingSnapshot);
+                turn.snapshot = true;
+            } else {
+                const keepIt = this.#meta.worthKeeping(turn, previous);
+                turn.snapshot = this.snapshots.record(
+                    turn.number, this.pendingSnapshot, keepIt);
+            }
             this.pendingSnapshot = null;
         } else {
             turn.snapshot = false;
