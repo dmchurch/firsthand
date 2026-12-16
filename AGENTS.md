@@ -39,9 +39,9 @@ The one place to look for what exists, and the one place to update.
 
 | | |
 | --- | --- |
-| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, and `spike/first-turn.js`. For the test count, run them |
+| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`. Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
 | **Not written yet** | **the MCP surface** — the name says "over MCP" and the server is the next piece of work; **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
-| **Capture only** | snapshots. There is no restore and no undo-to-turn, and a restore must restart a VM that is one per process |
+| **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact |
 | **Unbuilt, not merely untested** | **persistence of any kind.** The vendored `dialog.js` is the *browser* backend: it keeps saves in `localStorage`, and `src/shim.js` provides that in memory, so an in-game save lives until the process exits and no further. `Dialog.streaming` is false. Filesystem saves would mean `electrofs.js` or a backend of our own, and save interchange with a live Lectrote waits on that |
 
 ## Do not spoil the game you are building the tool for
