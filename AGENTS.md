@@ -1,9 +1,14 @@
 # firsthand
 
 **Play interactive fiction over MCP, firsthand.** The point of the name is the
-point of the project: an agent playing a game should discover what a player
-would discover, in the order a player would discover it. Not by reading the
+point of the project: an agent playing a game should discover what a human
+would discover, in the order a human would discover it. Not by reading the
 walkthrough. Not by opening the game's data files. By playing.
+
+*(Deliberately "a human" and not "a player". If you are playing the game you
+**are** the player — that word is yours, and the rules below that say "the
+player" mean you. The comparison class is a human at the same point in the
+same game.)*
 
 If you are an agent working on this repository, the first section is for you,
 and it is not decoration.
@@ -277,7 +282,7 @@ and each produced a file whose SHA-256 matches the vendored copy
 **A newly downloaded conformance program will fail `npm test` until you add
 its hash** to `test/known-story-files.json`. That is deliberate, not a snag:
 the test cannot tell Plotkin's work from a commercial game by looking at it,
-so a person decides, once, per file, and writes down where it came from. The
+so someone decides, once, per file, and writes down where it came from. The
 failure message says so too.
 
 `glulxercise` exercises Glk deliberately; `windowtest`, `inputeventtest` and

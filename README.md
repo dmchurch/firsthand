@@ -2,7 +2,7 @@
 
 **Play interactive fiction over MCP — firsthand.**
 
-An MCP server that lets an AI agent play a parser game the way a player plays
+An MCP server that lets an AI agent play a parser game the way a human plays
 it: one command at a time, discovering what the game chooses to show, in the
 order it shows it. Not by reading the walkthrough. Not by opening the game's
 data files.
@@ -11,7 +11,7 @@ That constraint is the whole point, and it is where the name comes from. It
 would be trivial to build a tool that reads a game's map and recipe tables and
 hands an agent the answers — several commercial games ship exactly those files
 in plain text beside the story. This project exists to *not* do that, on
-purpose, so that an agent sitting down to a game has the same evening a person
+purpose, so that an agent sitting down to a game has the same evening a human
 would.
 
 ## Where it is
