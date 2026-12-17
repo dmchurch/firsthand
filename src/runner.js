@@ -147,7 +147,8 @@ export class Runner {
     /**
      * The transcript, paginated by line range, defaulting to the most recent
      * stretch -- AGENTS.md settles the shape and not the size, so `tail` is a
-     * decision of mine and is recorded as one in the report.
+     * decision of mine, and the owner endorsed 120 on 2026-12-16 — so it is
+     * a default with a ruling behind it now, not an unexamined one.
      */
     transcript(gameId, { from, to, tail = 120 } = {}) {
         const game = this.#touch(gameId);
