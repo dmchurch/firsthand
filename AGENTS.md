@@ -39,7 +39,7 @@ The one place to look for what exists, and the one place to update.
 
 | | |
 | --- | --- |
-| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`, `src/rpc.js` (JSON-RPC framing and dispatch only — no MCP method is implemented yet). Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
+| **Working** | headless Quixe under Node: `src/session.js`, `src/shim.js`, `src/render.js`, `src/journal.js`, `src/snapshots.js`, `src/worker.js`, `src/game.js`, `src/rpc.js` (JSON-RPC framing and dispatch only — no MCP method is implemented yet), `src/paths.js` (the out-of-tree state root; it computes and refuses, and creates only when asked). Spikes: `spike/first-turn.js`, `spike/snapshot-shape.js`, `spike/restore.js`. For the test count, run them |
 | **Not written yet** | **the MCP surface** and **the runner** — the two programs *The MCP surface, as planned* and *The runner* describe. Those sections are a contract, not a report: of what they cover, only `src/rpc.js` exists. **`adapters/`**, layer 2, which the Layout below describes and the tree does not contain |
 | **Capture and restore** | snapshots. `Session.start` takes `restoreFrom` and `expectSignature`; `Game.undoTo` goes back to a turn by **replacing the worker process**, because a VM is one per process and a restore has to be a fresh one. It reports the turn reached and whether that was exact. **`SnapshotStore`'s retention limit (`keep`, default `Infinity`) stays, but its `#prune()` drops oldest-first by turn number, which is not yet the thread-aware definition of "first" that *Threads* below requires** |
 | **Unbuilt, not merely untested** | **persistence of any kind.** The vendored `dialog.js` is the *browser* backend: it keeps saves in `localStorage`, and `src/shim.js` provides that in memory, so an in-game save lives until the process exits and no further. `Dialog.streaming` is false. Filesystem saves would mean `electrofs.js` or a backend of our own, and save interchange with a live Lectrote waits on that |
@@ -205,6 +205,20 @@ Not a default that happens to land in the working directory, which is the
 repository root whenever anyone runs `npm` anything. The checkable form is a
 test that lists the tree before and after a session that saves, and fails if
 one file appeared.
+
+**That root now exists, ahead of anything that writes to it: `src/paths.js`.**
+It is the only place that answers *where does state go*, and it **throws** on
+an answer inside this package rather than merely discouraging one — forbidden
+would not be enough, since *a defect persists wherever a call can succeed while
+being wrong*. `FIRSTHAND_STATE` overrides; otherwise `%LOCALAPPDATA%\firsthand`
+on Windows and `$XDG_STATE_HOME/firsthand` or `~/.local/state/firsthand`
+elsewhere, macOS included and deliberately. **It creates nothing on import** —
+computing a path and making a directory are separate calls, so the tests never
+touch a real machine's state. **The tree-listing test above is written**, in
+`test/paths.test.js`, and it covers whatever writes through these functions
+later. Both guards were checked by mutation: breaking the in-package refusal,
+and making `ensure()` leave a stray directory, each fail exactly the test that
+covers them.
 
 ## Layout
 
