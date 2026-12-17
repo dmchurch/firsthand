@@ -460,7 +460,7 @@ more moving parts for no gain I could name when asked.
 **Turn numbers are the parent's and never the worker's**, because a worker
 renumbers from zero every time it is replaced.
 
-### Shutdown is not portable, and a ruling rests on it
+### Shutdown is not portable, so nothing here is guaranteed
 
 **Node does not support `SIGTERM` on Windows.** `src/runner-main.js` installs
 `SIGINT` and `SIGTERM` handlers, and on Windows only the first can ever fire —
@@ -472,21 +472,23 @@ nothing else. Found 2026-12-16 by building the runner, not by reading.
 **This is load-bearing rather than cosmetic**, because *Persistence* below
 treats TTL expiry as the flush point, and a flush that only happens on a
 graceful stop is no guarantee where graceful stops are not available. *(That
-section said **guaranteed**, flatly, until this was found; it now carries the
-qualification, and this paragraph is why.)*
-**Three candidate answers, none chosen, and the choice is the owner's:**
+section said **guaranteed**, flatly, until this was found. It no longer claims
+one at all, and this paragraph is why.)*
 
-1. **Exit on stdin end-of-file**, which is the portable signal the MCP section
-   already relies on for its own process. **The trap:** a detached runner has
-   stdin on the null device, which is at EOF immediately, so unconditional
-   stdin-watching would make a backgrounded runner exit at once. It would have
-   to be opt-in, or conditional on stdin being a TTY.
-2. **Weaken the word.** The command log is already the durable artifact for a
-   replay-safe game and is cheap enough to write often, so the final flush may
-   simply not be worth a mechanism — in which case the fix is to stop calling
-   anything guaranteed. **This is the lean**, because the design already
-   contains its own mitigation.
-3. **A periodic checkpoint**, which costs writes to buy a bound on loss.
+**Ruled, 2026-12-16: weaken the word, and add nothing.** The owner's words:
+*"Agreed on weakening the word. Nothing here needs a guarantee."* **No
+mechanism**, because the design already contains its own mitigation — for a
+replay-safe game the command log is the durable artifact and is cheap enough
+to write often, so losing a final flush costs replay time rather than state.
+The word was the only thing wrong.
+
+Two alternatives were weighed and **not** taken, recorded so that nobody
+re-proposes them as new. **Exiting on stdin end-of-file**, the portable signal
+the MCP section uses for its own process, carries a trap: a detached runner
+has stdin on the null device and is therefore already at EOF, so watching it
+unconditionally would make a backgrounded runner exit the moment it started.
+**A periodic checkpoint** buys a bound on loss by paying in writes, which is
+the wrong trade while the thing it protects is re-derivable.
 
 ### The trust surface, which the socket defines
 
@@ -519,8 +521,10 @@ or later. Four things follow:
   where it landed.
 - **The write is atomic** — temp file, then rename. Eventual is fine;
   half-written is not, and a crash mid-write is exactly when it is read.
-- **TTL expiry is the flush point — "guaranteed" only where a graceful stop
-  is** (see *Shutdown is not portable*, above; it is not, on Windows), so the normal path usually ends
+- **TTL expiry is the flush point, and nothing about it is guaranteed** — a
+  graceful stop is not available on every platform (*Shutdown is not
+  portable*, above) and **the design does not need one**, since the command
+  log is what a replay-safe game is rebuilt from. So the normal path usually ends
   somewhere clean and the best-effort write only has to cover hard crashes.
 
 **A game has a TTL of about ten minutes** with no requests, and then it stops.
