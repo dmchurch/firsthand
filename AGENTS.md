@@ -387,7 +387,9 @@ different errors and a client can say which. Custom codes for those go
 
 **Simple mode:** start the runner as a background task, then run the MCP
 server as a stdio tool pointed at it. **The runner stays boring** — a plain
-foreground process that logs to stderr and exits on a signal. No service, no
+foreground process that logs to stderr and exits on a signal — **though see
+*Shutdown is not portable*, below, because that last clause is only true on
+POSIX**. No service, no
 fork-to-daemon, no PID file. Then a terminal, a scheduled task, the desktop
 app's background tasks or `nohup` all work and none is required, which matters
 more here than usual because this is developed on Windows and there is no
@@ -458,6 +460,45 @@ more moving parts for no gain I could name when asked.
 **Turn numbers are the parent's and never the worker's**, because a worker
 renumbers from zero every time it is replaced.
 
+### Shutdown is not portable, and a ruling rests on it
+
+**Node does not support `SIGTERM` on Windows.** `src/runner-main.js` installs
+`SIGINT` and `SIGTERM` handlers, and on Windows only the first can ever fire —
+a `taskkill`, a Task Manager stop, or a closed terminal window runs none of
+them. **So "exits on a signal" describes POSIX**, and on the platform this is
+developed on the graceful path covers Ctrl-C in an attached console and
+nothing else. Found 2026-12-16 by building the runner, not by reading.
+
+**This is load-bearing rather than cosmetic**, because *Persistence* below
+treats TTL expiry as the flush point, and a flush that only happens on a
+graceful stop is no guarantee where graceful stops are not available. *(That
+section said **guaranteed**, flatly, until this was found; it now carries the
+qualification, and this paragraph is why.)*
+**Three candidate answers, none chosen, and the choice is the owner's:**
+
+1. **Exit on stdin end-of-file**, which is the portable signal the MCP section
+   already relies on for its own process. **The trap:** a detached runner has
+   stdin on the null device, which is at EOF immediately, so unconditional
+   stdin-watching would make a backgrounded runner exit at once. It would have
+   to be opt-in, or conditional on stdin being a TTY.
+2. **Weaken the word.** The command log is already the durable artifact for a
+   replay-safe game and is cheap enough to write often, so the final flush may
+   simply not be worth a mechanism — in which case the fix is to stop calling
+   anything guaranteed. **This is the lean**, because the design already
+   contains its own mitigation.
+3. **A periodic checkpoint**, which costs writes to buy a bound on loss.
+
+### The trust surface, which the socket defines
+
+**Anything that can reach the runner's address can drive any game it holds.**
+Single-user machine, so the stakes are low, and this is written down rather
+than left to be discovered. `game/list` makes it concrete: it returns every
+handle to any caller that connects. **So a handle is a capability against
+guessing and not against access** — 128 random bits stop a handle being
+forged, and nothing stops a process that can open the pipe from asking for all
+of them. If that ever needs to change, `game/list` is the method to restrict
+and the address's own permissions are the real control.
+
 ### Persistence, which the runner alone owns
 
 **Best-effort and eventually consistent** (the owner's ruling). A turn only has
@@ -478,7 +519,8 @@ or later. Four things follow:
   where it landed.
 - **The write is atomic** — temp file, then rename. Eventual is fine;
   half-written is not, and a crash mid-write is exactly when it is read.
-- **TTL expiry is the guaranteed flush point**, so the normal path always ends
+- **TTL expiry is the flush point — "guaranteed" only where a graceful stop
+  is** (see *Shutdown is not portable*, above; it is not, on Windows), so the normal path usually ends
   somewhere clean and the best-effort write only has to cover hard crashes.
 
 **A game has a TTL of about ten minutes** with no requests, and then it stops.

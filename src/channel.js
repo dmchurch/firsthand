@@ -23,7 +23,7 @@
  * change to both.
  */
 import { INVALID_PARAMS, RpcError } from './rpc.js';
-import { NoSuchGame } from './runner.js';
+import { BadArgument, NoSuchGame } from './runner.js';
 
 /** Bump on any change a peer could notice. Exact match is required. */
 export const CHANNEL_VERSION = '1';
@@ -54,12 +54,16 @@ function translate(err) {
         return new RpcError(NO_SUCH_GAME, 'no such game');
     }
     if (err instanceof RpcError) return err;
-    // Anything else keeps rpc.js's behaviour: -32603, fixed message, no data.
-    // Argument complaints are the exception, because a caller can act on them
-    // and they are written here rather than built from game state.
-    if (/^(open needs|play needs|undo needs)/.test(err?.message ?? '')) {
+    // Argument complaints are the one kind whose text may go out: a caller can
+    // act on them, and they are written by hand rather than built from game
+    // state. Recognised by **type**, not by matching the message -- an earlier
+    // version tested `/^(open needs|play needs|undo needs)/`, so renaming a
+    // message in runner.js would have silently downgraded the reply to a bare
+    // internal error with nothing failing to report it.
+    if (err instanceof BadArgument) {
         return new RpcError(INVALID_PARAMS, err.message);
     }
+    // Anything else keeps rpc.js's behaviour: -32603, fixed message, no data.
     return err;
 }
 

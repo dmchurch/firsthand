@@ -48,6 +48,23 @@ export class NoSuchGame extends Error {
     }
 }
 
+/**
+ * A caller's argument is wrong, and saying so is safe.
+ *
+ * Typed rather than recognised by its message. `channel.js` has to decide
+ * which failures may carry their text out to a client, and it used to do that
+ * by matching the message with a regular expression -- so renaming a message
+ * here would silently downgrade the reply to a bare internal error, with
+ * nothing failing to say so. These messages are written by hand and never
+ * built from game state, which is what makes them safe to forward.
+ */
+export class BadArgument extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'BadArgument';
+    }
+}
+
 export class Runner {
     /**
      * @param {object} [opts]
@@ -73,7 +90,7 @@ export class Runner {
     async open({ story, worthKeeping, keep } = {}) {
         if (this.closed) throw new Error('runner is shutting down');
         if (typeof story !== 'string' || story === '') {
-            throw new Error('open needs a story path');
+            throw new BadArgument('open needs a story path');
         }
         const game = await this.GameClass.start({ story, worthKeeping, keep });
         const id = mintId();
@@ -103,7 +120,7 @@ export class Runner {
 
     async play(gameId, line) {
         const game = this.#touch(gameId);
-        if (typeof line !== 'string') throw new Error('play needs a line of input');
+        if (typeof line !== 'string') throw new BadArgument('play needs a line of input');
         const turn = await game.send(line);
         this.#touch(gameId);   // the turn can outlast the TTL on a slow game
         return { turn };
@@ -120,7 +137,7 @@ export class Runner {
     async undo(gameId, turn) {
         const game = this.#touch(gameId);
         if (!Number.isInteger(turn) || turn < 0) {
-            throw new Error('undo needs a turn number');
+            throw new BadArgument('undo needs a turn number');
         }
         const result = await game.undoTo(turn);
         this.#touch(gameId);
